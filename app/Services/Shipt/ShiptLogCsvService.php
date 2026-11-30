@@ -74,21 +74,23 @@ class ShiptLogCsvService extends AbstractCsvService {
                 $productRows->each (function($item, $index) use ($items, $orderId, $fee, $productRows, $shiptPrice){
                     $stockId = (int)$item[SC::PRODUCT_ID];
                     $pcsPerSet = $this->extractPerSet($item[SC::PRODUCT_NAME]);
-                    $this->checkShipment($stockId, $pcsPerSet, $item[SC::QUANTITY], $index);
 
-                    $itemSubtotal = $this->calcItemSubtotal($item, $fee->price, count($productRows), $shiptPrice == 0);
+                    $quantity = $item[SC::QUANTITY];
+                    $this->checkShipment($stockId, $pcsPerSet, $item[SC::QUANTITY], $index);
+                    $productPrice = $this->calcProductPrice($item, $fee->price, count($productRows), $shiptPrice == 0);
+                    $itemSubtotal = $this->calcItemSubtotal($productPrice, $quantity);
+
                     $isSet = $pcsPerSet > 0;
                     $rows = [
                         SC::INDEX => $index,
                         StockpileHeader::STOCK => Stockpile::find($stockId),
                         SC::PRODUCT_NAME => $item[SC::PRODUCT_NAME],
-                        SC::QUANTITY => $item[SC::QUANTITY],
+                        SC::QUANTITY => $quantity,
                         SC::PCS_PER_SET => $pcsPerSet,
                         SC::IS_REGISTERED => $this->repo->existsItem($orderId, $stockId),
-                        SC::PRODUCT_PRICE => $item[SC::PRODUCT_PRICE],
                         SC::IS_SET => $isSet,
                         SC::SUBTOTAL => $itemSubtotal,
-                        SC::UNIT_PRICE => $this->calcUnitPrice($itemSubtotal, $isSet, $pcsPerSet),
+                        SC::UNIT_PRICE => $this->calcUnitPrice($productPrice, $isSet, $pcsPerSet),
                     ];
                     $items->push($rows);
                 });
@@ -107,36 +109,6 @@ class ShiptLogCsvService extends AbstractCsvService {
                 logger()->error('解析処理に失敗', ['orderId' => $orderId, 'index' => $e->getIndex(), 'error' => $e->getMsg()]);
                 return;
             }
-            // $row = $this->createRow($index, $r);
-            // $orderId = $row->order_id();
-            // try {
-            //     $nService->hasNotionCard($orderId);
-            //     if(!isset($orders[$orderId])){
-            //         // 新規生成
-            //         $orders[$orderId] = [
-            //             SC::ORDER_ID => $orderId,
-            //             GC::DATA => $row,
-            //         ];
-            //     }
-            //     // 出荷商品情報チェック
-            //     $stockId = (int)$r[SC::PRODUCT_ID];
-            //     $isRegistered = $this->repo->existsItem($orderId, $stockId);
-            //     if (!$isRegistered) {
-            //         $this->checkShipment($stockId, $row->shipment());
-            //     }
-            //     $stock = Stockpile::find($stockId);
-
-            //     $orders[$orderId][SC::ITEMS][] = [
-            //         StockpileHeader::STOCK => $stock,
-            //         SC::SHIPMENT => $row->shipment(),
-            //         SC::PRODUCT_PRICE => $row->product_price(),
-            //         SC::DISCOUNT_AMOUNT => $row->discount(),
-            //         SC::IS_REGISTERED => $isRegistered,
-            //     ];
-            //     } catch (ShipmentOrderException $e) {
-            //         $this->addError($row->number(), $e->getMsg());
-            //         continue;
-            //     }
         });
         logger()->info('注文番号ごとの購入者情報', [ $orders->values()->toArray() ]);
         return $orders->values();
@@ -196,7 +168,18 @@ class ShiptLogCsvService extends AbstractCsvService {
     }
 
     /**
-     * 各商品の小計を算出する。
+     * 1商品あたりの小計を算出する。
+     *
+     * @param integer $productPrice
+     * @param integer $quantity
+     * @return integer
+     */
+    private function calcItemSubtotal(int $productPrice, int $quantity):int {
+        return $productPrice * $quantity;
+    }
+
+    /**
+     * 1商品あたりの単価を取得する。。
      *
      * @param array $item 商品情報
      * @param integer $feePrice
@@ -204,14 +187,12 @@ class ShiptLogCsvService extends AbstractCsvService {
      * @param boolean $isFreeShipping
      * @return integer
      */
-    private function calcItemSubtotal(array $item, int $feePrice, int $itemCount, bool $isFreeShipping):int {
+    private function calcProductPrice(array $item, int $feePrice, int $itemCount, bool $isFreeShipping) {
         $productPrice = $item[SC::PRODUCT_PRICE];
-        $quantity = $item[SC::QUANTITY];
         if ($isFreeShipping) {
             $productPrice -= round($feePrice / $itemCount);
         }
-
-        return $productPrice * $quantity;
+        return $productPrice;
     }
 
     /**
@@ -219,7 +200,6 @@ class ShiptLogCsvService extends AbstractCsvService {
      *
      * @param int $productPrice 商品行の"product_price"の値
      * @param bool $isSet セット販売フラグ
-     * @param int $lot 個数
      * @param int $pcsPerSet セット枚数
      * @return int
      */

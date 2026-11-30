@@ -184,10 +184,11 @@ class ShiptParseTest extends TestCase
 
     #[Test]
     #[TestDox('送料別の場合、送料情報が正しく設定されているか確認する。')]
-    #[TestWith([ShopPlatform::MERCARI, ShiptMethod::MINI], 'ミニレター')]
+    #[TestWith([ShopPlatform::MERCARI, ShiptMethod::MINI], 'ショップがメルカリでミニレター')]
+    #[TestWith([ShopPlatform::BASE, ShiptMethod::MINI], 'ショップがBASEでミニレター')]
     #[TestWith([ShopPlatform::MERCARI, ShiptMethod::REGISTER_MAIL], 'ショップがメルカリで簡易書留')]
     #[TestWith([ShopPlatform::BASE, ShiptMethod::REGISTER_MAIL], 'ショップがBASEで簡易書留')]
-    #[TestWith([ShopPlatform::MERCARI, ShiptMethod::NEKOPOST], 'ネコポス')]
+    #[TestWith([ShopPlatform::MERCARI, ShiptMethod::NEKOPOST], 'ショップがメルカリでネコポス')]
     #[TestWith([ShopPlatform::MERCARI, ShiptMethod::RAKURAKU], 'らくらくメルカリ便')]
     #[TestWith([ShopPlatform::BASE, ShiptMethod::YUPACKET], 'ゆうパケットポストmini')]
     public function testFeeExcluded(ShopPlatform $shop, ShiptMethod $method) {
@@ -206,14 +207,18 @@ class ShiptParseTest extends TestCase
         $response->assertJsonPath('0.'.SC::ITEMS.'.0.'.SC::UNIT_PRICE, $buyerInfo[SC::ITEMS][0][SC::PRODUCT_PRICE]);
     }
 
-    #[TestDox('メルカリShopsで送料込みの場合、価格に見合った送料が正しく設定されているか、
+    #[TestDox('送料込みの場合、価格に見合った送料が正しく設定されているか、
                         小計と単価が送料分按分されているか確認する')]
-    #[TestWith([1499, ShiptMethod::MINI], '1500円未満⇒ミニレター')]
-    #[TestWith([1500, ShiptMethod::NEKOPOST], '1500円⇒ネコポス')]
-    #[TestWith([9999, ShiptMethod::NEKOPOST], '9999円⇒ネコポス')]
-    #[TestWith([10000, ShiptMethod::REGISTER_MAIL], '10000円以上⇒簡易書留')]
-    public function testFeeIncludedFromMercari(int $productPrice, ShiptMethod $method) {
-        $buyerInfo = ShiptLogTestHelper::createBuyerInfo(2, false, false, 4);
+    #[TestWith([1499, ShiptMethod::MINI, ShopPlatform::MERCARI], 'メルカリ経由1500円未満⇒ミニレター')]
+    #[TestWith([1500, ShiptMethod::NEKOPOST, ShopPlatform::MERCARI], 'メルカリ経由1500円⇒ネコポス')]
+    #[TestWith([9999, ShiptMethod::NEKOPOST, ShopPlatform::MERCARI], 'メルカリ経由9999円⇒ネコポス')]
+    #[TestWith([10000, ShiptMethod::REGISTER_MAIL, ShopPlatform::MERCARI], 'メルカリ経由10000円以上⇒簡易書留')]
+    #[TestWith([4999, ShiptMethod::MINI, ShopPlatform::BASE], 'BASE経由4999円未満⇒ミニレター')]
+    #[TestWith([5000, ShiptMethod::YUPACKET, ShopPlatform::BASE], 'BASE経由1500円⇒ゆうパケットポストmini')]
+    #[TestWith([9999, ShiptMethod::YUPACKET, ShopPlatform::BASE], 'BASE経由9999円⇒ゆうパケットポストmini')]
+    #[TestWith([10000, ShiptMethod::REGISTER_MAIL, ShopPlatform::BASE], 'BASE経由10000円以上⇒簡易書留')]
+    public function testFeeIncludedFromMercari(int $productPrice, ShiptMethod $method, ShopPlatform $shop) {
+        $buyerInfo = ShiptLogTestHelper::createBuyerInfo(2, false, false, 4, $shop);
         $buyerInfo[SC::ITEMS] = array_map(function($item) {
                 $stock = Stockpile::find((int)$item[GC::ID]);
                 // セット販売の商品名に変更
