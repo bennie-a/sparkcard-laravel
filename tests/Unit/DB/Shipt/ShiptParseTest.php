@@ -129,29 +129,52 @@ class ShiptParseTest extends TestCase
 
     #[Test]
     #[TestDox('商品がセット販売の場合、枚数が正しく設定されているか確認する')]
-    #[TestWith([false, false, 1], 'セット販売_通常版1セット[Non-Foil]')]
-    #[TestWith([true, false, 1], 'セット販売_通常版1セット[Foil]')]
-    #[TestWith([false, true, 1], 'セット販売_特別版1セット[Non-Foil]]')]
-    #[TestWith([true, true, 1], 'セット販売_特別版1セット[Foil]]')]
-    #[TestWith([false, false, 2], 'セット販売_通常版2セット[Non-Foil]')]
-    #[TestWith([true, false, 2], 'セット販売_通常版2セット[Foil]')]
-    #[TestWith([false, true, 2], 'セット販売_特別版2セット[Non-Foil]]')]
-    #[TestWith([true, true, 2], 'セット販売_特別版2セット[Foil]]')]
-    public function quantitySetItems(bool $isFoil, bool $isPromo, int $quantity): void {
+    #[TestWith([false, false, 1], '送料別_通常版1セット[Non-Foil]')]
+    #[TestWith([true, false, 1], '送料別_通常版1セット[Foil]')]
+    #[TestWith([false, true, 1], '送料別_特別版1セット[Non-Foil]]')]
+    #[TestWith([true, true, 1], '送料別_特別版1セット[Foil]]')]
+    #[TestWith([false, false, 2], '送料別_通常版2セット[Non-Foil]')]
+    #[TestWith([true, false, 2], '送料別_通常版2セット[Foil]')]
+    #[TestWith([false, true, 2], '送料別_特別版2セット[Non-Foil]]')]
+    #[TestWith([true, true, 2], '送料別_特別版2セット[Foil]]')]
+    #[TestWith([false, false, 1, true], '送料込み_通常版1セット[Non-Foil]')]
+    #[TestWith([true, false, 1, true], '送料込み_通常版1セット[Foil]')]
+    #[TestWith([false, true, 1, true], '送料込み_特別版1セット[Non-Foil]]')]
+    #[TestWith([true, true, 1, true], '送料込み_特別版1セット[Foil]]')]
+    #[TestWith([false, false, 2, true], '送料込み_通常版2セット[Non-Foil]')]
+    #[TestWith([true, false, 2, true], '送料込み_通常版2セット[Foil]')]
+    #[TestWith([false, true, 2, true], '送料込み_特別版2セット[Non-Foil]]')]
+    #[TestWith([true, true, 2, true], '送料込み_特別版2セット[Foil]]')]
+    public function quantitySetItems(bool $isFoil, bool $isPromo, int $quantity, bool $isFree = false): void {
         $shipment = 2;
-        $buyerInfos = ShiptLogTestHelper::createBuyerInfo(1, $isFoil, $isPromo, $shipment*$quantity);
-        $buyerInfos[SC::ITEMS] = array_map(function($item) use ($shipment, $quantity) {
+        $buyerInfos = ShiptLogTestHelper::createBuyerInfo(2, $isFoil, $isPromo, $shipment*$quantity);
+        $buyerInfos[SC::ITEMS] = array_map(function($item) use ($shipment, $quantity, $isFree) {
             $stock = Stockpile::find((int)$item[GC::ID]);
             // セット販売の商品名に変更
             $item[SC::PRODUCT_NAME] = ShiptLogTestHelper::product_name($stock, true, $shipment);
             logger()->info($item[SC::PRODUCT_NAME]);
             $item[SH::QUANTITY] = $quantity;
+            if ($isFree) {
+                $item[SC::PRODUCT_PRICE] =  fake()->numberBetween(300, 500);
+            }
+
+            $item[SC::SUBTOTAL] = $item[SC::PRODUCT_PRICE] * $quantity;
             return $item;
         }, $buyerInfos[SC::ITEMS]);
+        $buyerInfos[SC::ORDER_PRICE] = collect($buyerInfos[SC::ITEMS])->sum(SC::SUBTOTAL);
+
+        $feePerItems = 0;
+        if (!$isFree) {
+            // 送料別
+            $buyerInfos[SC::SHIPPING_PRICE] = 85;
+        } else {
+            //送料無料
+            $feePerItems = (int)round(85 / 2);
+        }
 
         $response = $this->uploadOk([$buyerInfos]);
         $items = $buyerInfos[SC::ITEMS];
-        $this->verifyItems([$items], $response);
+        $this->verifyItems($items, $response, $feePerItems, $shipment);
     }
 
     /**
@@ -161,17 +184,16 @@ class ShiptParseTest extends TestCase
      * @param TestResponse $response
      * @return void
      */
-    private function verifyItems(array $exItems, TestResponse $response, int $FeePerItems = 0) {
+    private function verifyItems(array $exItems, TestResponse $response, int $FeePerItems, int $pcsPerSet = 1): void {
         foreach ($exItems as $i => $item) {
             $base = "0.".SC::ITEMS.".{$i}.";
-            $response->assertJsonPath($base.SC::SHIPMENT, $this->shipment($item[$i]));
-            $response->assertJsonPath($base.SC::STOCK.'.'.GC::ID, $item[$i][GC::ID]);
+            $response->assertJsonPath($base.SC::SHIPMENT, $this->shipment($item));
+            $response->assertJsonPath($base.SC::STOCK.'.'.GC::ID, $item[GC::ID]);
             // 商品別の小計と単価を確認する。
-            $quantity = $item[$i][SC::QUANTITY];
-            $productPrice = $item[$i][SC::PRODUCT_PRICE] - $FeePerItems;
+            $quantity = $item[SC::QUANTITY];
+            $productPrice = $item[SC::PRODUCT_PRICE] - $FeePerItems;
             $response->assertJsonPath($base.SC::SUBTOTAL, $productPrice * $quantity);
-            $response->assertJsonPath($base.SC::UNIT_PRICE, $productPrice);
-
+            $response->assertJsonPath($base.SC::UNIT_PRICE, (int)round($productPrice / $pcsPerSet));
         }
     }
 
