@@ -9,9 +9,9 @@ use App\Services\Constant\ShiptConstant as ShiptCon;
 use App\Services\Constant\StockpileHeader as Header;
 
 /**
- * 注文CSV1行分のバリデーションクラス
+ * 注文CSVのバリデーションクラス
  */
-class ShiptValidator extends AbstractCsvValidator {
+class ShiptLogCsvValidator extends AbstractCsvValidator {
     /**
      * @see AbstractCsvValidator::validationRules
      */
@@ -32,6 +32,41 @@ class ShiptValidator extends AbstractCsvValidator {
         ShiptCon::CITY => 'required|string|regex:/[市区町村郡]/u',
         ShiptCon::ADDRESS_1 => 'required|string'
     ];
+   }
+
+   /**
+    * 顧客情報行のバリデーションルール
+    *
+    * @return array
+    */
+   public function orderRules():array {
+        return [
+            ShiptCon::TYPE => ["required", "in:{MercariCsvType::ORDER->value}"],
+            ShiptCon::ORDER_ID => ['required', new Halfsize()],
+            ShiptCon::BUYER => 'required',
+            ShiptCon::ORDER_PRICE => 'required|numeric|min:50',
+            ShiptCon::SHIPPING_PRICE => 'required|numeric|min:85',
+            ShiptCon::DISCOUNT_AMOUNT => 'required|numeric|min:0',
+        ];
+   }
+
+   /**
+    * 商品行のバリデーションルール
+    *
+    * @return array
+    */
+   public function productRules():array {
+        return [
+            ShiptCon::TYPE => ["required", "in: {MercariCsvType::PRODUCT->value}"],
+            ShiptCon::ORDER_ID => ['required', new Halfsize()],
+            ShiptCon::PRODUCT_ID => 'required|numeric|min:1|exists:stockpile,id',
+            ShiptCon::PRODUCT_NAME => 'required',
+            Header::QUANTITY => 'required|numeric|min:1',
+            ShiptCon::PRODUCT_PRICE => 'required|numeric|min:50',
+            ShiptCon::POSTAL_CODE => [PostalCodeRule::rules()],
+            ShiptCon::STATE => [StateRule::rules()],
+            ShiptCon::CITY => 'string|regex:/[市区町村郡]/u',
+        ];
    }
 
  /**

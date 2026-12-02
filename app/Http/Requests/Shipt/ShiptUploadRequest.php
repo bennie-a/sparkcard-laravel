@@ -51,7 +51,7 @@ class ShiptUploadRequest extends FormRequest
         logger()->info('ファイル読み込み開始：', [$path]);
         $reader = new ShiptLogCsvReader();
         $records = $reader->read($path);
-        return $this->merge([
+        $this->merge([
             GC::DATA => $records,
         ]);
     }

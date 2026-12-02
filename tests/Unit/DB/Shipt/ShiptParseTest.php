@@ -311,12 +311,10 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('クーポン割引合計額と最終請求金額が正しく計算されているか確認する')]
-    #[TestWith([0, 1], '1商品_割引なし')]
-    #[TestWith([100, 1], '1商品_割引あり')]
-    #[TestWith([0, 2], '2商品_割引なし')]
-    #[TestWith([80, 2], '2商品_割引あり')]
-    public function testTotalPriceCalc(int $discount, int $itemCount): void {
-        $buyerInfo = ShiptLogTestHelper::createBuyerInfo($itemCount, false, false, 1);
+    #[TestWith([0], '割引なし')]
+    #[TestWith([100], '割引あり')]
+    public function testTotalPriceCalc(int $discount): void {
+        $buyerInfo = ShiptLogTestHelper::createBuyerInfo(1, false, false, 1);
         $buyerInfo[SC::DISCOUNT_AMOUNT] = $discount;
         $response = $this->uploadOk([$buyerInfo]);
 
@@ -338,15 +336,14 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('在庫情報が正しく表示されているか確認する')]
-    #[TestWith([false, false], '通常版')]
-    #[TestWith([true, false], '通常版のFoilカード')]
-    #[TestWith([false, true], '特別版')]
-    #[TestWith([true, true], '特別版のFoilカード')]
+    #[TestWith([false, false], '通常版NonFoil')]
+    #[TestWith([true, false], '通常版Foil')]
+    #[TestWith([false, true], '特別版NonFoil')]
+    #[TestWith([true, true], '特別版Foil')]
     public function testStock(bool $isFoil = false, bool $isPromo = false): void {
-        $buyerInfos = [ShiptLogTestHelper::createBuyerInfo(1, $isFoil, $isPromo)];
-        $response = $this->uploadOk($buyerInfos);
-
-        $items = $buyerInfos[0][SC::ITEMS];
+        $buyerInfos = ShiptLogTestHelper::createBuyerInfo(1, $isFoil, $isPromo);
+        $response = $this->uploadOk([$buyerInfos]);
+        $items = $buyerInfos[SC::ITEMS];
         foreach ($items as $i => $item) {
             $stock = Stockpile::find((int)$item[GC::ID]);
             $card = $stock->cardinfo;

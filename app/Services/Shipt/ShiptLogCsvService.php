@@ -6,6 +6,7 @@ use App\Enum\ShopPlatform;
 use App\Exceptions\api\Shipt\ShipmentOrderException;
 use App\Facades\ShiptMethodServ;
 use App\Files\Reader\ShiptLogCsvReader;
+use App\Http\Validator\ShiptLogCsvValidator;
 use App\Models\Shipping;
 use App\Services\AbstractCsvService;
 use App\Services\Constant\GlobalConstant as GC;
@@ -22,17 +23,10 @@ use Illuminate\Support\Collection;
  */
 class ShiptLogCsvService extends AbstractCsvService {
 
-    public function __construct(private ShiptLogRepository $repo) {
+    public function __construct(private ShiptLogRepository $repo,
+                                                        private NotionService $nService,
+                                                        private ShiptLogCsvValidator $validator) {
 
-    }
-
-    /**
-     * 出荷ログ用のCSV読み込みクラスを取得する。
-     * @see CsvReader::csvReader
-     * @return ShiptLogCsvReader
-     */
-    protected function csvReader() {
-        return new ShiptLogCsvReader;
     }
 
     /**
@@ -46,11 +40,10 @@ class ShiptLogCsvService extends AbstractCsvService {
         $csvCollect = collect($records);
         $orderIds = $csvCollect->pluck(SC::ORDER_ID)->unique();
         logger()->info('注文番号を取得', ['orderIds' => $orderIds->toArray()]);
-        $nService = new NotionService();
 
-        $orderIds->each(function($orderId, $index) use ($csvCollect, $orders, $nService) {
+        $orderIds->each(function($orderId, $index) use ($csvCollect, $orders) {
             try {
-                $nService->hasNotionCard($orderId, $index);
+                $this->nService->hasNotionCard($orderId, $index);
                 $orderRow = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::ORDER)->sole();
                 $productRows = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::PRODUCT);
                 $address = $productRows->map(function ($item) {
@@ -110,7 +103,7 @@ class ShiptLogCsvService extends AbstractCsvService {
                 return;
             }
         });
-        logger()->info('注文番号ごとの購入者情報', [ $orders->values()->toArray() ]);
+        logger()->debug('注文番号ごとの購入者情報', [ $orders->values()->toArray() ]);
         return $orders->values();
     }
 
