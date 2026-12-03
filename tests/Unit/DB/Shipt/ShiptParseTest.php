@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\DB\Shipt;
 
+use App\Enum\Shipt\MercariCsvType;
 use App\Enum\ShiptMethod;
 use App\Enum\ShopPlatform;
 use App\Http\Controllers\ShiptLogController;
@@ -578,12 +579,18 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('バリデーションエラーが発生した時のエラー情報を検証する。')]
-    public function testNgValidator(): void
+    #[TestWith([MercariCsvType::ORDER, '注文の商品金額合計は半角数字を入力してください。'], 'order行に異常値がある')]
+    #[TestWith([MercariCsvType::PRODUCT, '商品価格は半角数字を入力してください。'], 'product行に異常値がある')]
+    public function testNgValidator(MercariCsvType $type, string $msg): void
     {
         $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos();
-        $buyerInfo[SC::POSTAL_CODE] = 'aaa';
+        if ($type == MercariCsvType::PRODUCT) {
+            $buyerInfo[SC::ITEMS][0][SC::PRODUCT_PRICE] = 'aaa';
+        } else {
+            $buyerInfo[SC::ORDER_PRICE] = 'aaa';
+        }
 
-        $implode = ShiptLogTestHelper::createCsvLine([$buyerInfo]);
+        $implode = $this->createCsvLine([$buyerInfo]);
         $header = ShiptLogTestHelper::getHeader();
         $content = <<<CSV
         {$header}
@@ -593,7 +600,7 @@ class ShiptParseTest extends TestCase
         $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
         $status = CustomResponse::HTTP_CSV_VALIDATION;
         $response = $this->upload($content, $status);
-        $this->assertRowError($response, '郵便番号は「123-4567」の形式で入力してください。');
+        $this->assertRowError($response, $msg);
     }
 
     /**

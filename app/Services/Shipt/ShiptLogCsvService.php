@@ -45,6 +45,8 @@ class ShiptLogCsvService extends AbstractCsvService {
             try {
                 $this->nService->hasNotionCard($orderId, $index);
                 $orderRow = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::ORDER)->sole();
+                $this->validator->validateOrderRow($index + 2, $orderRow);
+
                 $productRows = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::PRODUCT);
                 $address = $productRows->map(function ($item) {
                     return [
