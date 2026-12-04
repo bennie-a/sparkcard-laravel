@@ -579,9 +579,9 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('バリデーションエラーが発生した時のエラー情報を検証する。')]
-    #[TestWith([MercariCsvType::ORDER, '注文の商品金額合計は半角数字を入力してください。'], 'order行に異常値がある')]
-    #[TestWith([MercariCsvType::PRODUCT, '商品価格は半角数字を入力してください。'], 'product行に異常値がある')]
-    public function testNgValidator(MercariCsvType $type, string $msg): void
+    #[TestWith([MercariCsvType::ORDER, 'order_priceは半角数字を入力してください。', 2], 'order行に異常値がある')]
+    #[TestWith([MercariCsvType::PRODUCT, 'product_priceは半角数字を入力してください。', 3], 'product行に異常値がある')]
+    public function testNgValidator(MercariCsvType $type, string $msg, int $number): void
     {
         $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos();
         if ($type == MercariCsvType::PRODUCT) {
@@ -600,7 +600,7 @@ class ShiptParseTest extends TestCase
         $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
         $status = CustomResponse::HTTP_CSV_VALIDATION;
         $response = $this->upload($content, $status);
-        $this->assertRowError($response, $msg);
+        $this->assertRowError($response, $msg, $number);
     }
 
     /**

@@ -36,7 +36,7 @@ class ShiptLogService {
         $orderId = $row->order_id();
         // Notionカードの存在チェック
         $nService = new NotionService();
-        $nService->hasNotionCard($orderId);
+        $nService->hasNotionCard($orderId, 0);
 
         $order = $this->repo->findByOrderId($row->platform(), $orderId);
         if (!$order) {

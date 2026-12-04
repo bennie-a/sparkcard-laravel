@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Services\Constant\ErrorConstant as EC;
 use App\Services\Shipt\ShiptRow;
+use Illuminate\Support\Collection;
 
 /**
  * CSVファイル読み込みに関する抽象クラス
@@ -55,18 +56,35 @@ abstract class AbstractCsvService {
      * @return void
      */
     protected function addSuccess(int $number) {
-        logger()->info('success', ['number' => $number]);
-        $this->success[] = $number;
+        $index = $number + 2;
+        logger()->info('success', ['number' => $index]);
+        $this->success[] = $index;
     }
 
     protected function addSkip(int $number, string $judge) {
-        logger()->info('skip', [$number, $judge]);
-        $this->ignore[] = ["number" => $number, "msg" => $judge];
+        $index = $number + 2;
+        logger()->info('skip', [$index, $judge]);
+        $this->ignore[] = ["number" => $index, "msg" => $judge];
     }
 
     protected function addError(int $number, string $judge) {
-        logger()->error('error', [$number , $judge]);
-        $this->error[] = [EC::ROW => $number, EC::MSG => $judge];
+        $index = $number + 2;
+        logger()->error('error', [$index , $judge]);
+        $this->error[] = [EC::ROW => $index, EC::MSG => $judge];
+    }
+
+    /**
+     * 複数のエラーメッセージを設定する。
+     *
+     * @param Collection $errors
+     * @return void
+     */
+    protected function addErrors(Collection $errors) {
+        $errors->each(function ($error, $number) {
+            $index = $number + 2;
+            logger()->error('error', [$index , $error]);
+            $this->error[] = [EC::ROW => $index, EC::MSG => $error];
+        });
     }
 
     public function getError() {

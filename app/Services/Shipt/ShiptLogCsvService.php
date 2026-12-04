@@ -5,11 +5,8 @@ use App\Enum\Shipt\MercariCsvType;
 use App\Enum\ShopPlatform;
 use App\Exceptions\api\Shipt\ShipmentOrderException;
 use App\Facades\ShiptMethodServ;
-use App\Files\Reader\ShiptLogCsvReader;
 use App\Http\Validator\ShiptLogCsvValidator;
-use App\Models\Shipping;
 use App\Services\AbstractCsvService;
-use App\Services\Constant\GlobalConstant as GC;
 use App\Services\Constant\ShiptConstant as SC;
 use App\Models\Stockpile;
 use App\Repositories\Api\Shipt\ShiptLogRepository;
@@ -45,9 +42,18 @@ class ShiptLogCsvService extends AbstractCsvService {
             try {
                 $this->nService->hasNotionCard($orderId, $index);
                 $orderRow = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::ORDER)->sole();
-                $this->validator->validateOrderRow($index + 2, $orderRow);
+                $orderError = $this->validator->validateOrderRow($orderRow);
+                if (!empty($orderError)) {
+                    $this->addError($index, $orderError);
+                    return;
+                }
 
                 $productRows = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::PRODUCT);
+                $productErrors = $this->validator->validateProductRows($productRows);
+                if ($productErrors->isNotEmpty()) {
+                    $this->addErrors($productErrors);
+                    return;
+                }
                 $address = $productRows->map(function ($item) {
                     return [
                         SC::ZIPCODE => $item[SC::POSTAL_CODE],
