@@ -16,7 +16,7 @@ class MtgJsonUtil {
         return $json[$key] == 'true';
     }
 
-    public static function hasKey($key, $json) {
+    public static function hasKey(string $key, array $json): bool {
         if (empty($json)) {
             return false;
         }

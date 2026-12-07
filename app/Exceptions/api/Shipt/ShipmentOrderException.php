@@ -46,6 +46,6 @@ class ShipmentOrderException extends ApiException
      */
     public function getIndex(): int
     {
-        return $this->index + 2;
+        return $this->index;
     }
 }

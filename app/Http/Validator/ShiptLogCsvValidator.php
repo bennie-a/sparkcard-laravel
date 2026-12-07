@@ -37,7 +37,6 @@ class ShiptLogCsvValidator {
     */
    private function orderRules():array {
         return [
-            ShiptCon::TYPE => ["required", "in:order"],
             ShiptCon::ORDER_ID => ['required', new Halfsize()],
             ShiptCon::BUYER => 'required',
             ShiptCon::ORDER_PRICE => 'required|numeric|min:50',
@@ -72,7 +71,6 @@ class ShiptLogCsvValidator {
     */
    private function productRules():array {
         return [
-            ShiptCon::TYPE => ["required", "in:product"],
             ShiptCon::ORDER_ID => ['required', new Halfsize()],
             ShiptCon::PRODUCT_ID => 'required|numeric|min:1|exists:stockpile,id',
             ShiptCon::PRODUCT_NAME => 'required',

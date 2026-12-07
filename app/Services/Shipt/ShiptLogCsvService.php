@@ -3,6 +3,7 @@ namespace App\Services\Shipt;
 
 use App\Enum\Shipt\MercariCsvType;
 use App\Enum\ShopPlatform;
+use App\Exceptions\api\Csv\CsvFormatException;
 use App\Exceptions\api\Shipt\ShipmentOrderException;
 use App\Facades\ShiptMethodServ;
 use App\Http\Validator\ShiptLogCsvValidator;
@@ -41,7 +42,12 @@ class ShiptLogCsvService extends AbstractCsvService {
         $orderIds->each(function($orderId, $index) use ($csvCollect, $orders) {
             try {
                 $this->nService->hasNotionCard($orderId, $index);
-                $orderRow = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::ORDER)->sole();
+                $orderRows = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::ORDER);
+                if ($orderRows->isEmpty()) {
+                    throw new CsvFormatException('invalid-order-format', $orderId);
+                }
+
+                $orderRow = $orderRows->first();
                 $orderError = $this->validator->validateOrderRow($orderRow);
                 if (!empty($orderError)) {
                     $this->addError($index, $orderError);
@@ -49,6 +55,9 @@ class ShiptLogCsvService extends AbstractCsvService {
                 }
 
                 $productRows = $this->findRowByOrderId($orderId, $csvCollect, MercariCsvType::PRODUCT);
+                if ($productRows->isEmpty()) {
+                    throw new CsvFormatException('invalid-product-format', $orderId);
+                }
                 $productErrors = $this->validator->validateProductRows($productRows);
                 if ($productErrors->isNotEmpty()) {
                     $this->addErrors($productErrors);
@@ -63,6 +72,7 @@ class ShiptLogCsvService extends AbstractCsvService {
                         SC::ADDRESS_2 => $item[SC::ADDRESS_2]
                         ];
                 })->unique()->first();
+
 
                 $shiptPrice = $orderRow[SC::SHIPPING_PRICE];
                 $platform = ShopPlatform::determine($orderId);

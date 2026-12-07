@@ -7,6 +7,7 @@ use App\Enum\ShiptMethod;
 use App\Enum\ShopPlatform;
 use App\Http\Controllers\ShiptLogController;
 use App\Http\Response\CustomResponse;
+use App\Libs\MtgJsonUtil;
 use App\Models\Shipping;
 use App\Models\Shipt\Orders;
 use App\Models\Stockpile;
@@ -125,7 +126,7 @@ class ShiptParseTest extends TestCase
         }
         $response = $this->uploadOk([$buyerInfos]);
         $items = $buyerInfos[SC::ITEMS];
-        $this->verifyItems([$items], $response, $feePerItems);
+        $this->verifyItems($items, $response, $feePerItems);
     }
 
     #[Test]
@@ -552,12 +553,12 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('不正な商品情報がある場合、行数とメッセージが返ってくるか検証する。')]
-    #[TestWith([SC::ORDER_ID, 'error', 'no-notion', 2], '注文番号が入力されたNotionカードが存在しない')]
-    #[TestWith([SC::QUANTITY, '999', 'excess-shipment'], '出荷枚数が在庫枚数より多い')]
-    #[TestWith([GC::ID, '3', 'zero_quantity'], '在庫枚数が無い')]
-    public function testNgItemError(string $key, string $value, string $msg, int $row = 3): void {
+    #[TestWith([MercariCsvType::ORDER, SC::ORDER_ID, 'error', 'no-notion', 2], '注文番号が入力されたNotionカードが存在しない')]
+    #[TestWith([MercariCsvType::PRODUCT, SC::QUANTITY, '999', 'excess-shipment'], '出荷枚数が在庫枚数より多い')]
+    #[TestWith([MercariCsvType::PRODUCT, GC::ID, '3', 'zero_quantity'], '在庫枚数が無い')]
+    public function testNgItemError(MercariCsvType $type, string $key, string $value, string $msg, int $row = 3): void {
         $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos();
-        if (key_exists($key, $buyerInfo)) {
+        if ($type == MercariCsvType::ORDER) {
             $buyerInfo[$key] =$value;
         } else {
             $buyerInfo[SC::ITEMS][0][$key] = $value;
@@ -601,6 +602,38 @@ class ShiptParseTest extends TestCase
         $status = CustomResponse::HTTP_CSV_VALIDATION;
         $response = $this->upload($content, $status);
         $this->assertRowError($response, $msg, $number);
+    }
+
+    #[Test]
+    #[TestDox('注文情報が不足している場合のエラー情報を検証する。')]
+    #[TestWith([MercariCsvType::ORDER, 'order行不足'], 'order行が無い')]
+    #[TestWith([MercariCsvType::PRODUCT, 'product行不足'], 'product行が無い')]
+    public function ngLackShiptInfo(MercariCsvType $type, string $title): void
+    {
+        $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos();
+        $implode = '';
+        $msg = '';
+        if ($type == MercariCsvType::PRODUCT) {
+            unset($buyerInfo[SC::ITEMS]);
+            $implode = $this->createCsvLine([$buyerInfo]);
+            $msg = "product行がありません。({$buyerInfo[SC::ORDER_ID]})";
+        } else {
+            $implode = $this->createCsvItemLine($buyerInfo, $buyerInfo[SC::ITEMS]);
+            $msg = "order行がありません。({$buyerInfo[SC::ORDER_ID]})";
+        }
+
+        $header = ShiptLogTestHelper::getHeader();
+        $content = <<<CSV
+        {$header}
+        {$implode}
+        CSV;
+
+        $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
+        $status = CustomResponse::HTTP_CSV_VALIDATION;
+        $response = $this->upload($content, $status);
+        $this->assertJsonError($response, $status, [
+            EC::TITLE => $title,
+            EC::DETAIL => $msg]);
     }
 
     /**
@@ -677,17 +710,35 @@ class ShiptParseTest extends TestCase
             array_push($oneline, $buyer[SC::SHIPPING_PRICE], $buyer[SC::DISCOUNT_AMOUNT]);
             $oneline = ShiptLogTestHelper::padBlankToArray($oneline, 6);
 
-            $items = $buyer[SC::ITEMS];
             $implode .= ShiptLogTestHelper::arrayToCsvString($oneline)."\n";
-            foreach($items as $item) {
-                $itemLine = [$item[SC::TYPE], $buyer[SC::ORDER_ID], ""];
-                array_push($itemLine, $item[GC::ID], $item[SC::PRODUCT_NAME],
-                         $item[StockpileHeader::QUANTITY], "", $item[SC::PRODUCT_PRICE]);
-                $itemLine = ShiptLogTestHelper::padBlankToArray($itemLine, 2);
-                array_push($itemLine, $item[SC::SHIPPING_METHOD], $buyer[SC::POSTAL_CODE], $buyer[SC::STATE], $buyer[SC::CITY],
-                         $buyer[SC::ADDRESS_1], $buyer[SC::ADDRESS_2]);
-                $implode .= ShiptLogTestHelper::arrayToCsvString($itemLine)."\n";
+            if (!MtgJsonUtil::hasKey(SC::ITEMS, $buyer)) {
+                continue;
+                } else {
+                $items = $buyer[SC::ITEMS];
+                $implode .= $this->createCsvItemLine($buyer, $items);
             }
+        }
+        return $implode;
+    }
+
+    /**
+     * 商品情報のみでCSVデータを作成する。
+     *
+     * @param array $buyer
+     * @param array $items
+     * @return string
+     */
+    private function createCsvItemLine(array $buyer, array $items)
+    {
+        $implode = '';
+        foreach($items as $item) {
+            $itemLine = [$item[SC::TYPE], $buyer[SC::ORDER_ID], ""];
+            array_push($itemLine, $item[GC::ID], $item[SC::PRODUCT_NAME],
+                        $item[StockpileHeader::QUANTITY], "", $item[SC::PRODUCT_PRICE]);
+            $itemLine = ShiptLogTestHelper::padBlankToArray($itemLine, 2);
+            array_push($itemLine, $item[SC::SHIPPING_METHOD], $buyer[SC::POSTAL_CODE], $buyer[SC::STATE], $buyer[SC::CITY],
+                        $buyer[SC::ADDRESS_1], $buyer[SC::ADDRESS_2]);
+            $implode .= ShiptLogTestHelper::arrayToCsvString($itemLine)."\n";
         }
         return $implode;
     }

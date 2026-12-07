@@ -174,11 +174,15 @@ return [
             'empty-content' => '空データ',
             'lack-of-header' => 'ヘッダー不足',
             'no-header' => 'ヘッダーなし',
+            'invalid-order-format' => 'order行不足',
+            'invalid-product-format' => 'product行不足',
         ],
         'detail' => [
             'empty-content' => 'ファイルにデータがありません。',
             'lack-of-header' => 'ヘッダーが足りません: :values',
             'no-header' => 'CSVファイルにヘッダーがありません。',
+            'invalid-order-format' => 'order行がありません。(:values)',
+            'invalid-product-format' => 'product行がありません。(:values)',
         ],
     ],
     SC::IS_REGISTERED => [
