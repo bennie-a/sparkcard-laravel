@@ -1,10 +1,12 @@
 <?php
 namespace Tests\Unit\DB\Shipt;
 
+use App\Enum\CsvFlowType;
 use App\Enum\Shipt\MercariCsvType;
 use App\Enum\ShiptMethod;
 use App\Enum\ShopPlatform;
 use App\Exceptions\api\NotFoundException;
+use App\Models\CsvHeader;
 use App\Models\Stockpile;
 use App\Services\Constant\ShiptConstant as SC;
 use App\Services\Constant\CardConstant as CC;
@@ -34,10 +36,8 @@ class ShiptLogTestHelper
         }
 
         $orderPrice = collect($items)->sum(SC::SUBTOTAL);
-        $buyerInfo = self::createBuyerInfoOnly();
-        $buyerInfo[SC::ORDER_PRICE] = $orderPrice;
+        $buyerInfo = self::generateRandomBuyerInfo($platform, $orderPrice);
         $buyerInfo[SC::ITEMS] = $items;
-        $buyerInfo[SC::ORDER_ID] = self::generateOrderId($platform);
         return $buyerInfo;
     }
 
@@ -90,19 +90,44 @@ class ShiptLogTestHelper
      *
      * @return array
      */
-    public static function createBuyerInfoOnly():array {
-        return [
+    public static function createBuyerInfoOnly(int $orderPrice = 0):array {
+        $buyer = self::generateRandomBuyerInfo(ShopPlatform::MERCARI, $orderPrice);
+        $address = self::generateRandomAddress();
+        return array_merge($buyer, $address);
+    }
+
+    /**
+     * ランダムで注文番号と購入者名、注文金額、送料、クーポン割引額を取得する。
+     *
+     * @param integer $orderPrice
+     * @return array
+     */
+    public static function generateRandomBuyerInfo(ShopPlatform $shopPlatform, int $orderPrice = 0): array {
+        $buyer = [
             SC::TYPE => MercariCsvType::ORDER->value,
-            SC::ORDER_ID => self::generateOrderId(ShopPlatform::MERCARI),
+            SC::ORDER_ID => self::generateOrderId($shopPlatform),
             SC::BUYER => fake()->name(),
             SC::SHIPPING_PRICE => 0,
+            SC::DISCOUNT_AMOUNT => 0,
+            SC::ORDER_PRICE => $orderPrice,
+        ];
+        return $buyer;
+    }
+
+    /**
+     * ランダムで住所情報を生成する。
+     *
+     * @return array
+     */
+    public static function generateRandomAddress():array
+    {
+     return [
             SC::POSTAL_CODE => fake()->postcode1()."-".fake()->postcode2(),
             SC::STATE => fake()->prefecture(),
             SC::CITY => fake()->city(),
             SC::ADDRESS_1 => fake()->streetAddress(),
             SC::ADDRESS_2 => fake()->secondaryAddress(),
-            SC::DISCOUNT_AMOUNT => 0
-        ];
+     ];
     }
 
     /**
@@ -126,11 +151,13 @@ class ShiptLogTestHelper
         $stock = self::getRandomStock($isFoil, $isPromo, $quantity);
         $quantity = fake()->numberBetween(1, $stock->quantity);
         $price = fake()->numberBetween(300, 10000);
-        return [SC::TYPE => MercariCsvType::PRODUCT->value, GC::ID => $stock->id,
+        $row = [SC::TYPE => MercariCsvType::PRODUCT->value, GC::ID => $stock->id,
                     SC::PRODUCT_NAME => self::product_name($stock),
                     StockpileHeader::QUANTITY => $quantity,
                     SC::PRODUCT_PRICE => $price,
                     SC::SUBTOTAL => $quantity * $price, SC::SHIPPING_METHOD => ShiptMethod::TBD->value];
+        $address = self::generateRandomAddress();
+        return array_merge($row, $address);
     }
 
     /**
@@ -182,24 +209,7 @@ class ShiptLogTestHelper
      * @return array
      */
     public static  function getHeader() {
-        $header = [
-                                SC::TYPE,
-                                 SC::ORDER_ID,
-                                 SC::BUYER,
-                                 SC::PRODUCT_ID,
-                                 SC::PRODUCT_NAME,
-                                 StockpileHeader::QUANTITY,
-                                 SC::ORDER_PRICE,
-                                 SC::PRODUCT_PRICE,
-                                SC::SHIPPING_PRICE,
-                                 SC::DISCOUNT_AMOUNT,
-                                 SC::SHIPPING_METHOD,
-                                SC::POSTAL_CODE,
-                                SC::STATE,
-                                SC::CITY,
-                                SC::ADDRESS_1,
-                                SC::ADDRESS_2,
-                            ];
+        $header = CsvHeader::findColumns(ShopPlatform::MERCARI, CsvFlowType::SHIPT);
         return self::arrayToCsvString($header);
     }
 
@@ -234,6 +244,15 @@ class ShiptLogTestHelper
     public static function arrayToCsvString(array $array):string
     {
         return implode(',', $array);
+    }
+
+    public static function createCsvContent(string $body):string {
+        $header = self::getHeader();
+
+        return <<<CSV
+        {$header}
+        {$body}
+        CSV;
     }
 
     /**

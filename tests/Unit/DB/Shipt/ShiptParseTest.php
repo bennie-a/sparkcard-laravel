@@ -81,20 +81,22 @@ class ShiptParseTest extends TestCase
         $this->assertEquals($itemCount, count($buyerInfos[0][SC::ITEMS]), '期待値側の商品数');
         $response = $this->uploadOk($buyerInfos);
 
-       // 購入者数確認
+        // 購入者数確認
         $response->assertJsonCount($buyerCount);
         for($i = 0; $i < $buyerCount; $i++) {
             $buyer = $buyerInfos[$i];
+            $item = $buyer[SC::ITEMS][0];
+            $exAddress = $item[SC::STATE].$item[SC::CITY].$item[SC::ADDRESS_1].' '.$item[SC::ADDRESS_2];
+            $exPostalCode = $item[SC::POSTAL_CODE];
 
             // 購入者情報の確認
-            $response->assertJson(function(AssertableJson $json) use($i, $buyer) {
+            $response->assertJson(function(AssertableJson $json) use($i, $buyer, $exAddress, $exPostalCode) {
                 $json->whereAll([
                     "{$i}.". SC::PLATFORM => ShopPlatform::MERCARI->value,
                     "{$i}.". SC::PLATFORM_ORDER_ID => $buyer[SC::ORDER_ID],
                     "{$i}.". SC::BUYER => $buyer[SC::BUYER],
-                    "{$i}.". SC::ZIPCODE => $buyer[SC::POSTAL_CODE],
-                    "{$i}.". SC::ADDRESS =>
-                        $buyer[SC::STATE].$buyer[SC::CITY].$buyer[SC::ADDRESS_1].' '.$buyer[SC::ADDRESS_2],
+                    "{$i}.". SC::ZIPCODE => $exPostalCode,
+                    "{$i}.". SC::ADDRESS => $exAddress,
                     "{$i}.". SC::ITEM_COUNT => count($buyer[SC::ITEMS]),
                     ]);
                 $json->missingAll([GC::ID, SC::SHIPT_DATE, SC::PREV_ID, SC::NEXT_ID])->etc();
@@ -409,11 +411,7 @@ class ShiptParseTest extends TestCase
         $this->setMockCardBoard($orderIds);
 
         $implode = $this->createCsvLine($buyerInfos);
-        $header = ShiptLogTestHelper::getHeader();
-        $content = <<<CSV
-        {$header}
-        {$implode}
-        CSV;
+        $content = ShiptLogTestHelper::createCsvContent($implode);
         $response = $this->upload($content);
         $response->assertJsonStructure([
             '*' => [
@@ -525,10 +523,7 @@ class ShiptParseTest extends TestCase
     #[TestDox('ファイルエラー: データ行がない')]
     #[Group('file-error')]
     public function testNgEmptyData(): void {
-        $header  = ShiptLogTestHelper::getHeader();
-        $content = <<<CSV
-        {$header}
-        CSV;
+        $content = ShiptLogTestHelper::createCsvContent('');
         $this->verifyFileError($content, 'empty-content');
     }
 
@@ -565,17 +560,11 @@ class ShiptParseTest extends TestCase
         }
 
         $implode = $this->createCsvLine([$buyerInfo]);
-        $header = ShiptLogTestHelper::getHeader();
-        $content = <<<CSV
-        {$header}
-        {$implode}
-        CSV;
-
         $base = 'validation.items';
         $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
         $status = CustomResponse::HTTP_CSV_VALIDATION;
 
-        $response = $this->upload($content, $status);
+        $response = $this->uploadNgContent($implode, $status);
         $this->assertRowError($response,  __("$base.$msg.detail"), $row);
     }
 
@@ -592,15 +581,10 @@ class ShiptParseTest extends TestCase
         }
 
         $implode = $this->createCsvLine([$buyerInfo]);
-        $header = ShiptLogTestHelper::getHeader();
-        $content = <<<CSV
-        {$header}
-        {$implode}
-        CSV;
 
         $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
         $status = CustomResponse::HTTP_CSV_VALIDATION;
-        $response = $this->upload($content, $status);
+        $response = $this->uploadNgContent($implode, $status);
         $this->assertRowError($response, $msg, $number);
     }
 
@@ -618,20 +602,13 @@ class ShiptParseTest extends TestCase
             $implode = $this->createCsvLine([$buyerInfo]);
             $msg = "product行がありません。({$buyerInfo[SC::ORDER_ID]})";
         } else {
-            $implode = $this->createCsvItemLine($buyerInfo, $buyerInfo[SC::ITEMS]);
+            $implode = $this->createCsvItemLine($buyerInfo[SC::ORDER_ID], $buyerInfo[SC::ITEMS]);
             $msg = "order行がありません。({$buyerInfo[SC::ORDER_ID]})";
         }
 
-        $header = ShiptLogTestHelper::getHeader();
-        $content = <<<CSV
-        {$header}
-        {$implode}
-        CSV;
-
+        $content = ShiptLogTestHelper::createCsvContent($implode);
         $this->setMockCardBoard([$buyerInfo[SC::ORDER_ID]]);
-        $status = CustomResponse::HTTP_CSV_VALIDATION;
-        $response = $this->upload($content, $status);
-        $this->assertJsonError($response, $status, [
+        $this->uploadNg($content, CustomResponse::HTTP_CSV_VALIDATION, [
             EC::TITLE => $title,
             EC::DETAIL => $msg]);
     }
@@ -659,6 +636,12 @@ class ShiptParseTest extends TestCase
     private function uploadNg(string $content, int $status, array $expJson = []): TestResponse {
         $response = $this->upload($content, $status);
         $this->assertJsonError($response, $status, $expJson);
+        return $response;
+    }
+
+    private function uploadNgContent(string $body, int $status): TestResponse {
+        $content = ShiptLogTestHelper::createCsvContent($body);
+        $response = $this->upload($content, $status);
         return $response;
     }
 
@@ -715,7 +698,7 @@ class ShiptParseTest extends TestCase
                 continue;
                 } else {
                 $items = $buyer[SC::ITEMS];
-                $implode .= $this->createCsvItemLine($buyer, $items);
+                $implode .= $this->createCsvItemLine($buyer[SC::ORDER_ID], $items);
             }
         }
         return $implode;
@@ -724,20 +707,20 @@ class ShiptParseTest extends TestCase
     /**
      * 商品情報のみでCSVデータを作成する。
      *
-     * @param array $buyer
-     * @param array $items
+     * @param string $orderId 注文番号
+     * @param array $items 商品情報配列
      * @return string
      */
-    private function createCsvItemLine(array $buyer, array $items)
+    private function createCsvItemLine(string $orderId, array $items)
     {
         $implode = '';
         foreach($items as $item) {
-            $itemLine = [$item[SC::TYPE], $buyer[SC::ORDER_ID], ""];
+            $itemLine = [$item[SC::TYPE], $orderId, ""];
             array_push($itemLine, $item[GC::ID], $item[SC::PRODUCT_NAME],
                         $item[StockpileHeader::QUANTITY], "", $item[SC::PRODUCT_PRICE]);
             $itemLine = ShiptLogTestHelper::padBlankToArray($itemLine, 2);
-            array_push($itemLine, $item[SC::SHIPPING_METHOD], $buyer[SC::POSTAL_CODE], $buyer[SC::STATE], $buyer[SC::CITY],
-                        $buyer[SC::ADDRESS_1], $buyer[SC::ADDRESS_2]);
+            array_push($itemLine, $item[SC::SHIPPING_METHOD], $item[SC::POSTAL_CODE], $item[SC::STATE], $item[SC::CITY],
+                        $item[SC::ADDRESS_1], $item[SC::ADDRESS_2]);
             $implode .= ShiptLogTestHelper::arrayToCsvString($itemLine)."\n";
         }
         return $implode;

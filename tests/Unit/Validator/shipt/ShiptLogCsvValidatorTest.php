@@ -1,8 +1,8 @@
 <?php
 
-namespace Tests\Unit\Validator;
+namespace Tests\Unit\Validator\shipt;
 
-use App\Http\Validator\ShiptValidator;
+use App\Http\Validator\ShiptLogCsvValidator;
 use App\Models\Stockpile;
 use App\Services\Constant\GlobalConstant;
 use App\Services\Constant\ErrorConstant as EC;
@@ -17,15 +17,16 @@ use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Util\TestDateUtil;
 
 /**
- * 注文CSVのValidatorクラスのテスト
+ * 注文情報解析機能でアップロードされるCSVデータ
+ * のValidatorクラスのテスト
  */
-#[CoversClass(ShiptValidator::class)]
-class ShiptValidatorTest extends TestCase
+#[CoversClass(ShiptLogCsvValidator::class)]
+class ShiptLogCsvValidatorTest extends TestCase
 {
     #[Test]
     #[TestDox('バリデーションチェックOK')]
     #[DataProvider('okProvider')]
-    public function Ok(string $key, string $value): void
+    public function OkBuyerInfo(string $key, string $value): void
     {
         $record = $this->createBuyerInfo();
         if ($key) {
