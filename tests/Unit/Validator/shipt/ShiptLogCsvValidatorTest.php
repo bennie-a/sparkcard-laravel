@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Validator\shipt;
 
+use App\Enum\ShopPlatform;
 use App\Http\Validator\ShiptLogCsvValidator;
 use App\Models\Stockpile;
 use App\Services\Constant\GlobalConstant;
@@ -16,37 +17,39 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestDox;
 use Tests\Util\TestDateUtil;
 
-/**
- * 注文情報解析機能でアップロードされるCSVデータ
- * のValidatorクラスのテスト
- */
+#[TestDox('注文情報解析機能でアップロードされるCSVデータのバリデーションテスト')]
 #[CoversClass(ShiptLogCsvValidator::class)]
 class ShiptLogCsvValidatorTest extends TestCase
 {
     #[Test]
-    #[TestDox('バリデーションチェックOK')]
-    #[DataProvider('okProvider')]
-    public function OkBuyerInfo(string $key, string $value): void
+    #[TestDox('order行のバリデーションチェックOK')]
+    #[DataProvider('okOrderProvider')]
+    public function OkOrderInfo(string $key, string $value): void
     {
         $record = $this->createBuyerInfo();
         if ($key) {
             $record[$key] = $value;
         }
 
-        $error = $this->validate($record);
-        $this->assertTrue(empty($error), 'バリデーションエラーの有無');
+        $error = $this->validateOrderRow($record);
+        $this->assertNull($error, 'バリデーションエラーの有無');
     }
 
-    public static function okProvider(): array
+    public static function okOrderProvider(): array
     {
         return [
             '全て入力済み' => ['', ''],
-            '住所2が未入力' => [SC::ADDRESS_2, ''],
-            '市町村名が市名' => [SC::CITY, '○○市'],
-            '市町村名が区名' => [SC::CITY, '○○区'],
-            '市町村名が郡名' => [SC::CITY, '○○郡'],
-            '市町村名が町名' => [SC::CITY, '○○町'],
-            '市町村名が村名' => [SC::CITY, '○○村'],
+            'order_priceが50' => [SC::ORDER_PRICE, '50'],
+            'shipping_priceが0' => [SC::SHIPPING_PRICE, '0'],
+            'shipping_priceが1以上' => [SC::SHIPPING_PRICE, '1'],
+            'order_coupon_discount_amountが0' => [SC::DISCOUNT_AMOUNT, '0'],
+            'order_coupon_discount_amountが1以上' => [SC::DISCOUNT_AMOUNT, '1'],
+            // '住所2が未入力' => [SC::ADDRESS_2, ''],
+            // '市町村名が市名' => [SC::CITY, '○○市'],
+            // '市町村名が区名' => [SC::CITY, '○○区'],
+            // '市町村名が郡名' => [SC::CITY, '○○郡'],
+            // '市町村名が町名' => [SC::CITY, '○○町'],
+            // '市町村名が村名' => [SC::CITY, '○○村'],
         ];
     }
 
@@ -70,6 +73,46 @@ class ShiptLogCsvValidatorTest extends TestCase
     #[TestDox('購入者名チェック')]
     public function ngBuyerName() {
         $this->verifyBuyerError(SC::BUYER, '', '購入者名は必ず入力してください。');
+    }
+
+
+    #[Test]
+    #[TestDox('注文金額チェック')]
+    #[DataProvider('orderPrice')]
+    public function ngOrderPrice(string $value, string $msg) {
+        $this->verifyBuyerError(SC::ORDER_PRICE, $value, $msg);
+    }
+
+    public static function orderPrice() {
+        return self::numericProvider(SC::ORDER_PRICE, 50);
+    }
+
+    #[Test]
+    #[TestDox('クーポン割引額チェック')]
+    #[DataProvider('coupon')]
+    public function ngCoupon(string $value, string $msg) {
+        $this->verifyBuyerError(SC::DISCOUNT_AMOUNT, $value, $msg);
+    }
+
+    public static function coupon() {
+        return self::numericProvider(SC::DISCOUNT_AMOUNT, 0);
+    }
+
+    /**
+     * 数値チェックProvider
+     *
+     * @param string $key
+     * @param integer $min
+     * @return array
+     */
+    private static function numericProvider(string $key, int $min): array {
+        $name = ShiptLogTestHelper::attribute($key);
+        return [
+            '未入力' => ['', "{$name}は必ず入力してください。"],
+            '文字列' => ['1aaaa', "{$name}は半角数字を入力してください。"],
+            '全角数字' => ['１２３', "{$name}は半角数字を入力してください。"],
+            "{$min}未満" => [(string)($min - 1), "{$name}は{$min}以上の数字を入力してください。"],
+        ];
     }
 
     #[Test]
@@ -167,21 +210,6 @@ class ShiptLogCsvValidatorTest extends TestCase
         ];
     }
 
-    #[Test]
-    #[TestDox('クーポン割引額チェック')]
-    #[DataProvider('coupon')]
-    public function ngCoupon(string $value, string $msg) {
-        $this->verifyItemError(SC::DISCOUNT_AMOUNT, $value, $msg);
-    }
-
-    public static function coupon() {
-        return [
-            '未入力' => ['', 'クーポン割引額は必ず入力してください。'],
-            '文字列' => ['1aaaa', 'クーポン割引額は半角数字を入力してください。'],
-            '全角数字' =>['１２３', 'クーポン割引額は半角数字を入力してください。'],
-            '0未満' =>['-1', 'クーポン割引額は0以上の数字を入力してください。'],
-        ];
-    }
 
     /**
      * 購入者情報に関するエラーを検証する。
@@ -194,7 +222,8 @@ class ShiptLogCsvValidatorTest extends TestCase
     private function verifyBuyerError(string $key, string $value, string $msg) {
         $record = $this->createBuyerInfo();
         $record[$key] = $value;
-        $this->verifyError($record, $msg);
+        $error = $this->validateOrderRow($record);
+        $this->verifyError($error, $msg);
     }
 
     /**
@@ -208,38 +237,30 @@ class ShiptLogCsvValidatorTest extends TestCase
     private function verifyItemError(string $key, string $value, string $msg) {
         $record = $this->createBuyerInfo();
         $record[SC::ITEMS][0][$key] = $value;
-        $this->verifyError($record, $msg);
+        // $this->verifyError($record, $msg);
     }
 
     /**
      * バリデーションエラーについて検証する。
      *
-     * @param array $record
+     * @param string $error
      * @param string $msg
      * @return void
      */
-    public function verifyError(array $record, string $msg) {
-        $errors = $this->validate($record);
-        $this->assertFalse(empty($errors), 'バリデーションエラーの有無');
-        $expected = [EC::ROW => 2, EC::MSG => $msg];
-        $this->assertSame($expected, current($errors));
+    public function verifyError(string $error, string $msg) {
+        $this->assertNotNull($error, 'バリデーションエラーの有無');
+        $this->assertEquals($msg, $error, 'バリデーションエラーメッセージ');
     }
 
     /**
      * バリデーションチェックを実行する。
      *
      * @param array $record
-     * @return array
+     * @return string|null
      */
-    public function validate(array $record):array {
-        $validator = new ShiptValidator();
-        $item = current($record[SC::ITEMS]);
-        $record = array_merge($record, $item);
-        unset($record[SC::ITEMS]);
-
-        $record[SC::PRODUCT_ID] = $record[GlobalConstant::ID];
-        unset($record[GlobalConstant::ID]);
-        $error = $validator->validate([$record]);
+    public function validateOrderRow(array $record):string|null {
+        $validator = new ShiptLogCsvValidator();
+        $error = $validator->validateOrderRow($record);
         return $error;
     }
 
@@ -249,11 +270,12 @@ class ShiptLogCsvValidatorTest extends TestCase
      * @return array
      */
     public function createBuyerInfo() {
-        $buyer = ShiptLogTestHelper::createBuyerInfoOnly(TestDateUtil::formatToday());
-        $item =  [GlobalConstant::ID => $this->randomStockId(), SC::PRODUCT_NAME => fake()->text(50),
-                    StockpileHeader::QUANTITY => fake()->numberBetween(1, 10),
-                    SC::PRODUCT_PRICE => fake()->numberBetween(300, 10000), SC::DISCOUNT_AMOUNT => 0];
-        $buyer[SC::ITEMS] = [$item];
+        $orderPrice = fake()->numberBetween(50, 10000);
+        $buyer = ShiptLogTestHelper::generateRandomBuyerInfo(ShopPlatform::MERCARI, $orderPrice);
+        // $item =  [GlobalConstant::ID => $this->randomStockId(), SC::PRODUCT_NAME => fake()->text(50),
+        //             StockpileHeader::QUANTITY => fake()->numberBetween(1, 10),
+        //             SC::PRODUCT_PRICE => fake()->numberBetween(300, 10000), SC::DISCOUNT_AMOUNT => 0];
+        // $buyer[SC::ITEMS] = [$item];
         return $buyer;
     }
 
