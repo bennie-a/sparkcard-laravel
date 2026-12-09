@@ -39,17 +39,13 @@ class ShiptLogCsvValidatorTest extends TestCase
     {
         return [
             '全て入力済み' => ['', ''],
-            'order_priceが50' => [SC::ORDER_PRICE, '50'],
-            'shipping_priceが0' => [SC::SHIPPING_PRICE, '0'],
-            'shipping_priceが1以上' => [SC::SHIPPING_PRICE, '1'],
-            'order_coupon_discount_amountが0' => [SC::DISCOUNT_AMOUNT, '0'],
-            'order_coupon_discount_amountが1以上' => [SC::DISCOUNT_AMOUNT, '1'],
-            // '住所2が未入力' => [SC::ADDRESS_2, ''],
-            // '市町村名が市名' => [SC::CITY, '○○市'],
-            // '市町村名が区名' => [SC::CITY, '○○区'],
-            // '市町村名が郡名' => [SC::CITY, '○○郡'],
-            // '市町村名が町名' => [SC::CITY, '○○町'],
-            // '市町村名が村名' => [SC::CITY, '○○村'],
+            '注文の商品金額合計が50' => [SC::ORDER_PRICE, '50'],
+            '送料が0' => [SC::SHIPPING_PRICE, '0'],
+            '送料がDBに存在する価格' => [SC::SHIPPING_PRICE, '85'],
+            'クーポン割引額が0' => [SC::DISCOUNT_AMOUNT, '0'],
+            'クーポン割引額が1以上' => [SC::DISCOUNT_AMOUNT, '1'],
+            '購入者名が全角' => [SC::BUYER, 'あいうえお'],
+            '購入者名が半角' => [SC::BUYER, 'abcde'],
         ];
     }
 
@@ -77,7 +73,7 @@ class ShiptLogCsvValidatorTest extends TestCase
 
 
     #[Test]
-    #[TestDox('注文金額チェック')]
+    #[TestDox('注文の商品金額合計チェック')]
     #[DataProvider('orderPrice')]
     public function ngOrderPrice(string $value, string $msg) {
         $this->verifyBuyerError(SC::ORDER_PRICE, $value, $msg);
@@ -98,6 +94,63 @@ class ShiptLogCsvValidatorTest extends TestCase
         return self::numericProvider(SC::DISCOUNT_AMOUNT, 0);
     }
 
+    #[Test]
+    #[TestDox('送料チェック')]
+    #[DataProvider('shippingPrice')]
+    public function ngShippingPrice(string $value, string $msg) {
+        $this->verifyBuyerError(SC::SHIPPING_PRICE, $value, $msg);
+    }
+
+    public static function shippingPrice() {
+        $case =  self::numericProvider(SC::SHIPPING_PRICE, 0);
+        $case['存在しない送料'] = ['9999', '送料がDBに存在しません。'];
+        return $case;
+    }
+
+    #[Test]
+    #[TestDox('商品情報行のバリデーションチェックOK')]
+    #[DataProvider('productRowProvider')]
+    public function okProductRow(string $key, string $value) {
+        $record = $this->createProductInfo();
+        if ($key) {
+            $record[$key] = $value;
+        }
+        $error = $this->validateProductRow($record);
+        $this->assertNull($error, 'バリデーションエラーの有無');
+    }
+
+    public static function productRowProvider(): array
+    {
+        return [
+            '全て入力済み' => ['', ''],
+            '商品名が全角' => [SC::PRODUCT_NAME, 'あいうえお'],
+            '商品名が半角' => [SC::PRODUCT_NAME, 'abcde'],
+            '出荷枚数が1以上の数字' => [SC::QUANTITY, '1'],
+            '商品単価が50' => [SC::PRODUCT_PRICE, '50'],
+            '住所2が未入力' => [SC::ADDRESS_2, ''],
+            '市町村名が市名' => [SC::CITY, '○○市'],
+            '市町村名が区名' => [SC::CITY, '○○区'],
+            '市町村名が郡名' => [SC::CITY, '○○郡'],
+            '市町村名が町名' => [SC::CITY, '○○町'],
+            '市町村名が村名' => [SC::CITY, '○○村'],
+
+        ];
+    }
+
+    #[Test]
+    #[TestDox('郵便番号チェック')]
+    #[DataProvider('postalCodeProvider')]
+    public function ngPostalCode(string $value, string $msg) {
+        $this->verifyProductError(SC::POSTAL_CODE, $value, $msg);
+    }
+
+    public static function postalCodeProvider(): array
+    {
+        return [
+            '郵便番号が文字列' => ['aa', '郵便番号は「123-4567」の形式で入力してください。'],
+        ];
+    }
+
     /**
      * 数値チェックProvider
      *
@@ -112,21 +165,6 @@ class ShiptLogCsvValidatorTest extends TestCase
             '文字列' => ['1aaaa', "{$name}は半角数字を入力してください。"],
             '全角数字' => ['１２３', "{$name}は半角数字を入力してください。"],
             "{$min}未満" => [(string)($min - 1), "{$name}は{$min}以上の数字を入力してください。"],
-        ];
-    }
-
-    #[Test]
-    #[TestDox('郵便番号チェック')]
-    #[DataProvider('postalCodeProvider')]
-    public function ngPostalCode(string $value, string $msg) {
-        $this->verifyBuyerError(SC::POSTAL_CODE, $value, $msg);
-    }
-
-    public static function postalCodeProvider(): array
-    {
-        return [
-            '未入力' => ['', '郵便番号は必ず入力してください。'],
-            '郵便番号が文字列' => ['aa', '郵便番号は「123-4567」の形式で入力してください。'],
         ];
     }
 
@@ -234,10 +272,11 @@ class ShiptLogCsvValidatorTest extends TestCase
      * @param string $msg
      * @return void
      */
-    private function verifyItemError(string $key, string $value, string $msg) {
-        $record = $this->createBuyerInfo();
-        $record[SC::ITEMS][0][$key] = $value;
-        // $this->verifyError($record, $msg);
+    private function verifyProductError(string $key, string $value, string $msg) {
+        $record = $this->createProductInfo();
+        $record[$key] = $value;
+        $error = $this->validateProductRow($record);
+        $this->verifyError($error, $msg);
     }
 
     /**
@@ -258,12 +297,17 @@ class ShiptLogCsvValidatorTest extends TestCase
      * @param array $record
      * @return string|null
      */
-    public function validateOrderRow(array $record):string|null {
+    private function validateOrderRow(array $record):string|null {
         $validator = new ShiptLogCsvValidator();
         $error = $validator->validateOrderRow($record);
         return $error;
     }
 
+    private function validateProductRow(array $record):string|null {
+        $validator = new ShiptLogCsvValidator();
+        $error = $validator->validateProductRows(collect([$record]));
+        return $error->first();
+    }
     /**
      * ランダムで注文情報を作成する。
      *
@@ -272,19 +316,19 @@ class ShiptLogCsvValidatorTest extends TestCase
     public function createBuyerInfo() {
         $orderPrice = fake()->numberBetween(50, 10000);
         $buyer = ShiptLogTestHelper::generateRandomBuyerInfo(ShopPlatform::MERCARI, $orderPrice);
-        // $item =  [GlobalConstant::ID => $this->randomStockId(), SC::PRODUCT_NAME => fake()->text(50),
-        //             StockpileHeader::QUANTITY => fake()->numberBetween(1, 10),
-        //             SC::PRODUCT_PRICE => fake()->numberBetween(300, 10000), SC::DISCOUNT_AMOUNT => 0];
-        // $buyer[SC::ITEMS] = [$item];
         return $buyer;
     }
 
-        /**
-         * StockpileテーブルからランダムでIDを取得する。
-         *
-         * @return integer
-         */
-        private function randomStockId():int {
-            return Stockpile::inRandomOrder()->first()->id;
-        }
+    /**
+     * ランダムで商品情報行を作成する。
+     *
+     * @return array
+     */
+    private function createProductInfo() {
+        $item = ShiptLogTestHelper::createItemInfo(false, false, 1);
+        $item[SC::ORDER_ID] = ShiptLogTestHelper::generateOrderId(ShopPlatform::MERCARI);
+
+        $item[SC::PRODUCT_ID] = $item[GlobalConstant::ID];
+        return $item;
+    }
 }

@@ -8,6 +8,7 @@ use App\Services\Constant\ShiptConstant as ShiptCon;
 use App\Services\Constant\StockpileHeader as Header;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 
 /**
  * 注文CSVのバリデーションクラス
@@ -40,7 +41,7 @@ class ShiptLogCsvValidator {
             ShiptCon::ORDER_ID => ['required', new Halfsize()],
             ShiptCon::BUYER => 'required',
             ShiptCon::ORDER_PRICE => 'required|numeric|min:50',
-            ShiptCon::SHIPPING_PRICE => 'required|numeric|min:0',
+            ShiptCon::SHIPPING_PRICE => ['required', 'numeric', 'min:0', Rule::exists('shipping', 'price')->where('deleted', 'false')],
             ShiptCon::DISCOUNT_AMOUNT => 'required|numeric|min:0',
         ];
    }

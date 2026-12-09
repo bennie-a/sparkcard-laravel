@@ -301,6 +301,7 @@ class ShiptLogTestHelper
             SC::SHIPT_DATE => '発送日',
             SC::FEE => '送料',
             SC::FEE.'.'.GlobalConstant::ID => '送料ID',
+            SC::SHIPPING_PRICE => '送料',
             default => $key,
         };
     }
