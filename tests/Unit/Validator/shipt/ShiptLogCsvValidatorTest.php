@@ -2,6 +2,7 @@
 
 namespace Tests\Unit\Validator\shipt;
 
+use App\Enum\ShiptMethod;
 use App\Enum\ShopPlatform;
 use App\Http\Validator\ShiptLogCsvValidator;
 use App\Models\Stockpile;
@@ -15,6 +16,7 @@ use App\Services\Constant\StockpileHeader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestDox;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Util\TestDateUtil;
 
 #[TestDox('注文情報解析機能でアップロードされるCSVデータのバリデーションテスト')]
@@ -133,9 +135,56 @@ class ShiptLogCsvValidatorTest extends TestCase
             '市町村名が郡名' => [SC::CITY, '○○郡'],
             '市町村名が町名' => [SC::CITY, '○○町'],
             '市町村名が村名' => [SC::CITY, '○○村'],
-
         ];
     }
+
+    #[Test]
+    #[TestDox('住所OKパターン')]
+    #[TestWith([ShiptMethod::TBD], '配送方法が未定+住所あり')]
+    #[TestWith([ShiptMethod::NEKOPOST], '配送方法がネコポス+住所あり')]
+    #[TestWith([ShiptMethod::YUPACKET], '配送方法がゆうパケットポストmini+住所あり')]
+    #[TestWith([ShiptMethod::REGISTER_MAIL], '配送方法が簡易書留+住所あり')]
+    #[TestWith([ShiptMethod::CLICK], '配送方法がクリックポスト+住所あり')]
+    #[TestWith([ShiptMethod::RAKURAKU, true], '配送方法がらくらくメルカリ便+住所なし')]
+    #[TestWith([ShiptMethod::DIRECT, true], '配送方法が手渡し+住所なし')]
+    public function okAddressRow(ShiptMethod $method, bool $isAnonymous = false) {
+        $record = $this->createProductInfo();
+        $record[SC::SHIPPING_METHOD] = $method->value;
+        if ($isAnonymous) {
+            $record[SC::POSTAL_CODE] = '';
+            $record[SC::STATE] = '';
+            $record[SC::CITY] = '';
+            $record[SC::ADDRESS_1] = '';
+            $record[SC::ADDRESS_2] = '';
+        }
+        $error = $this->validateProductRow($record);
+        $this->assertNull($error, 'バリデーションエラーの有無');
+    }
+
+    #[Test]
+    #[TestDox('住所NGパターン')]
+    #[TestWith([ShiptMethod::TBD], '配送方法が未定+住所なし')]
+    #[TestWith([ShiptMethod::NEKOPOST], '配送方法がネコポス+住所なし')]
+    #[TestWith([ShiptMethod::YUPACKET], '配送方法がゆうパケットポストmini+住所なし')]
+    #[TestWith([ShiptMethod::REGISTER_MAIL], '配送方法が簡易書留+住所なし')]
+    #[TestWith([ShiptMethod::CLICK], '配送方法がクリックポスト+住所なし')]
+    #[TestWith([ShiptMethod::RAKURAKU, true], '配送方法がらくらくメルカリ便+住所あり')]
+    #[TestWith([ShiptMethod::DIRECT, true], '配送方法が手渡し+住所あり')]
+    public function ngAddressRow(ShiptMethod $method, bool $isAnonymous = true) {
+        $record = $this->createProductInfo();
+        $record[SC::SHIPPING_METHOD] = $method->value;
+        if ($isAnonymous) {
+            $record[SC::POSTAL_CODE] = '';
+            $record[SC::STATE] = '';
+            $record[SC::CITY] = '';
+            $record[SC::ADDRESS_1] = '';
+            $record[SC::ADDRESS_2] = '';
+        }
+        $error = $this->validateProductRow($record);
+        $this->assertNull($error, 'バリデーションエラーの有無');
+    }
+
+
 
     #[Test]
     #[TestDox('郵便番号チェック')]
@@ -148,23 +197,6 @@ class ShiptLogCsvValidatorTest extends TestCase
     {
         return [
             '郵便番号が文字列' => ['aa', '郵便番号は「123-4567」の形式で入力してください。'],
-        ];
-    }
-
-    /**
-     * 数値チェックProvider
-     *
-     * @param string $key
-     * @param integer $min
-     * @return array
-     */
-    private static function numericProvider(string $key, int $min): array {
-        $name = ShiptLogTestHelper::attribute($key);
-        return [
-            '未入力' => ['', "{$name}は必ず入力してください。"],
-            '文字列' => ['1aaaa', "{$name}は半角数字を入力してください。"],
-            '全角数字' => ['１２３', "{$name}は半角数字を入力してください。"],
-            "{$min}未満" => [(string)($min - 1), "{$name}は{$min}以上の数字を入力してください。"],
         ];
     }
 
@@ -190,6 +222,24 @@ class ShiptLogCsvValidatorTest extends TestCase
         ];
     }
 
+    /**
+     * 数値チェックProvider
+     *
+     * @param string $key
+     * @param integer $min
+     * @return array
+     */
+    private static function numericProvider(string $key, int $min): array {
+        $name = ShiptLogTestHelper::attribute($key);
+        return [
+            '未入力' => ['', "{$name}は必ず入力してください。"],
+            '文字列' => ['1aaaa', "{$name}は半角数字を入力してください。"],
+            '全角数字' => ['１２３', "{$name}は半角数字を入力してください。"],
+            "{$min}未満" => [(string)($min - 1), "{$name}は{$min}以上の数字を入力してください。"],
+        ];
+    }
+
+    // -------------------------------------- 以降旧バージョンテスト------------------------------------------------
     #[Test]
     #[TestDox('商品コードチェック')]
     #[DataProvider('productIdProvider')]
@@ -274,6 +324,14 @@ class ShiptLogCsvValidatorTest extends TestCase
      */
     private function verifyProductError(string $key, string $value, string $msg) {
         $record = $this->createProductInfo();
+        $record[$key] = $value;
+        $error = $this->validateProductRow($record);
+        $this->verifyError($error, $msg);
+    }
+
+    private function verifyAddressError(ShiptMethod $method, string $key, string $value, string $msg) {
+        $record = $this->createProductInfo();
+        $record[ShiptCon::SHIPPING_METHOD] = $method->value;
         $record[$key] = $value;
         $error = $this->validateProductRow($record);
         $this->verifyError($error, $msg);

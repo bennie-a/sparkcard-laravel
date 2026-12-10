@@ -6,7 +6,7 @@ use App\Enum\ShopPlatform;
 use App\Rules\DateFormatRule;
 use App\Rules\Halfsize;
 use App\Rules\PlatformRule;
-use App\Rules\PostalCodeRule;
+use App\Rules\Shipt\PostalCodeRule;
 use App\Services\Constant\GlobalConstant;
 use App\Services\Constant\ShiptConstant as ShiptCon;
 use Illuminate\Foundation\Http\FormRequest;

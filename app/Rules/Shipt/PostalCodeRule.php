@@ -1,7 +1,5 @@
 <?php
-namespace App\Rules;
-use Illuminate\Validation\Rule;
-
+namespace App\Rules\Shipt;
 /**
  * 郵便番号のバリデーションルールを定義するクラス
  */

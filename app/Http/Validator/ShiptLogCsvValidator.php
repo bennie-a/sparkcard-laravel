@@ -1,8 +1,10 @@
 <?php
 namespace App\Http\Validator;
 
+
 use App\Rules\Halfsize;
-use App\Rules\PostalCodeRule;
+use App\Rules\Shipt\DeliveryAddressRule;
+use App\Rules\Shipt\PostalCodeRule;
 use App\Rules\StateRule;
 use App\Services\Constant\ShiptConstant as ShiptCon;
 use App\Services\Constant\StockpileHeader as Header;
@@ -77,9 +79,10 @@ class ShiptLogCsvValidator {
             ShiptCon::PRODUCT_NAME => 'required',
             Header::QUANTITY => 'required|numeric|min:1',
             ShiptCon::PRODUCT_PRICE => 'required|numeric|min:50',
+            ShiptCon::SHIPPING_METHOD => ['required', new DeliveryAddressRule()],
             ShiptCon::POSTAL_CODE => [PostalCodeRule::rules()],
             ShiptCon::STATE => [StateRule::rules()],
-            ShiptCon::CITY => 'string|regex:/[市区町村郡]/u',
+            ShiptCon::CITY => ['string','regex:/[市区町村郡]/u'],
         ];
    }
 
