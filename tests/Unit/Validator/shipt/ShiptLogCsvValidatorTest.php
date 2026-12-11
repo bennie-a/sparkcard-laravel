@@ -148,29 +148,43 @@ class ShiptLogCsvValidatorTest extends TestCase
     #[TestWith([ShiptMethod::RAKURAKU, true], '配送方法がらくらくメルカリ便+住所なし')]
     #[TestWith([ShiptMethod::DIRECT, true], '配送方法が手渡し+住所なし')]
     public function okAddressRow(ShiptMethod $method, bool $isAnonymous = false) {
-        $record = $this->createProductInfo();
-        $record[SC::SHIPPING_METHOD] = $method->value;
-        if ($isAnonymous) {
-            $record[SC::POSTAL_CODE] = '';
-            $record[SC::STATE] = '';
-            $record[SC::CITY] = '';
-            $record[SC::ADDRESS_1] = '';
-            $record[SC::ADDRESS_2] = '';
-        }
-        $error = $this->validateProductRow($record);
+        $error = $this->executeAddressRow($method, $isAnonymous);
         $this->assertNull($error, 'バリデーションエラーの有無');
     }
 
     #[Test]
-    #[TestDox('住所NGパターン')]
+    #[TestDox('住所NGパターン_実名配送+住所なし')]
     #[TestWith([ShiptMethod::TBD], '配送方法が未定+住所なし')]
     #[TestWith([ShiptMethod::NEKOPOST], '配送方法がネコポス+住所なし')]
     #[TestWith([ShiptMethod::YUPACKET], '配送方法がゆうパケットポストmini+住所なし')]
     #[TestWith([ShiptMethod::REGISTER_MAIL], '配送方法が簡易書留+住所なし')]
     #[TestWith([ShiptMethod::CLICK], '配送方法がクリックポスト+住所なし')]
-    #[TestWith([ShiptMethod::RAKURAKU, true], '配送方法がらくらくメルカリ便+住所あり')]
-    #[TestWith([ShiptMethod::DIRECT, true], '配送方法が手渡し+住所あり')]
-    public function ngAddressRow(ShiptMethod $method, bool $isAnonymous = true) {
+    public function ngAddressRowByStdDelivery(ShiptMethod $method) {
+        $error = $this->executeAddressRow($method, true);
+        $msg = "配送方法が{$method->value}の時は郵便番号、都道府県名、市町村名、住所1は必ず入力してください。";
+        $this->verifyError($error, $msg);
+    }
+
+    #[Test]
+    #[TestDox('住所NGパターン_匿名配送+住所あり')]
+    #[TestWith([ShiptMethod::RAKURAKU, false], '配送方法がらくらくメルカリ便+住所あり')]
+    #[TestWith([ShiptMethod::DIRECT, false], '配送方法が手渡し+住所あり')]
+    public function ngAddressRowByAnonDelivery(ShiptMethod $method) {
+        $error = $this->executeAddressRow($method, false);
+        $msg = "配送方法が{$method->value}の時は郵便番号、都道府県名、市町村名、住所1は入力しないでください。";
+        $this->verifyError($error, $msg);
+    }
+
+
+    /**
+     * 配送方法と住所のバリデーションについて検証する。
+     *
+     * @param ShiptMethod $method
+     * @param boolean $isAnonymous
+     * @return string
+     */
+    private function executeAddressRow(ShiptMethod $method, bool $isAnonymous = true)
+    {
         $record = $this->createProductInfo();
         $record[SC::SHIPPING_METHOD] = $method->value;
         if ($isAnonymous) {
@@ -181,10 +195,8 @@ class ShiptLogCsvValidatorTest extends TestCase
             $record[SC::ADDRESS_2] = '';
         }
         $error = $this->validateProductRow($record);
-        $this->assertNull($error, 'バリデーションエラーの有無');
+        return $error;
     }
-
-
 
     #[Test]
     #[TestDox('郵便番号チェック')]
@@ -201,25 +213,54 @@ class ShiptLogCsvValidatorTest extends TestCase
     }
 
     #[Test]
-    #[TestDox('住所チェック')]
+    #[TestDox('住所形式チェック')]
     #[DataProvider('addressProvider')]
     public function ngAddress(string $key, string $value, string $msg) {
-        $this->verifyBuyerError($key, $value, $msg);
+        $this->verifyProductError($key, $value, $msg);
     }
 
     public static function addressProvider(): array
     {
         return [
-            '都道府県が未入力' => [SC::STATE, '', '都道府県名は必ず入力してください。'],
             '都道府県が47都道府県以外' => [SC::STATE, 'アメリカ', '入力した都道府県名は不正です。'],
-            '市区町村名が未入力' => [SC::CITY, '', '市区町村名は必ず入力してください。'],
             '市区町村名が市区町村以外の文字列' => [
                 SC::CITY,
                 'aaaa',
                 '市区町村名は「市」「区」「町」「村」「郡」を最後につけてください。',
             ],
-            'その他住所1が未入力' => [SC::ADDRESS_1, '', 'その他住所1は必ず入力してください。'],
         ];
+    }
+
+    #[Test]
+    #[TestDox('商品コードチェック')]
+    #[DataProvider('productIdProvider')]
+    public function ngProductId(string $value, string $msg) {
+        $this->verifyProductError(SC::PRODUCT_ID, $value, $msg);
+    }
+
+    public static function productIdProvider(): array
+    {
+        $provider = self::numericProvider(SC::PRODUCT_ID, 1);
+        $provider['存在しないID'] = ['999999', '商品コードがDBに存在しません。'];
+        return $provider;
+    }
+
+    #[Test]
+    #[TestDox('商品名チェック')]
+    public function ngProductName() {
+        $this->verifyProductError(SC::PRODUCT_NAME, '', '商品名は必ず入力してください。');
+    }
+
+    #[Test]
+    #[TestDox('出荷枚数チェック')]
+    #[DataProvider('quantityProvider')]
+    public function ngQuantity(string $value, string $msg) {
+        $this->verifyProductError(SC::QUANTITY, $value, $msg);
+    }
+
+    public static function quantityProvider(): array
+    {
+        return self::numericProvider(SC::QUANTITY, 1);
     }
 
     /**
@@ -239,65 +280,17 @@ class ShiptLogCsvValidatorTest extends TestCase
         ];
     }
 
-    // -------------------------------------- 以降旧バージョンテスト------------------------------------------------
     #[Test]
-    #[TestDox('商品コードチェック')]
-    #[DataProvider('productIdProvider')]
-    public function ngProductId(string $value, string $msg) {
-        $this->verifyItemError(GlobalConstant::ID, $value, $msg);
-    }
-
-    public static function productIdProvider(): array
-    {
-        return [
-            '未入力' => ['', '商品コードは必ず入力してください。'],
-            '文字列' => ['aaa', '商品コードは半角数字を入力してください。'],
-            '全角数字' => ['１２３', '商品コードは半角数字を入力してください。'],
-            '商品コードが0' => ['0', '商品コードは1以上の数字を入力してください。'],
-            '存在しないID' => ['999999', '商品コードがDBに存在しません。'],
-        ];
-    }
-
-    #[Test]
-    #[TestDox('商品名チェック')]
-    public function ngProductName() {
-        $this->verifyItemError(SC::PRODUCT_NAME, '', '商品名は必ず入力してください。');
-    }
-
-    #[Test]
-    #[TestDox('出荷枚数チェック')]
-    #[DataProvider('quantityProvider')]
-    public function ngQuantity(string $value, string $msg) {
-        $this->verifyItemError(SC::QUANTITY, $value, $msg);
-    }
-
-    public static function quantityProvider(): array
-    {
-        return [
-            '未入力' => ['', '出荷枚数は必ず入力してください。'],
-            '文字列' => ['1aaaa', '出荷枚数は半角数字を入力してください。'],
-            '全角数字' => ['１２３', '出荷枚数は半角数字を入力してください。'],
-            '0' => ['0', '出荷枚数は1以上の数字を入力してください。'],
-        ];
-    }
-
-    #[Test]
-    #[TestDox('商品価格チェック')]
+    #[TestDox('商品単価チェック')]
     #[DataProvider('productPriceProvider')]
     public function ngProductPrice(string $value, string $msg) {
-        $this->verifyItemError(SC::PRODUCT_PRICE, $value, $msg);
+        $this->verifyProductError(SC::PRODUCT_PRICE, $value, $msg);
     }
 
     public static function productPriceProvider(): array
     {
-        return [
-            '未入力' => ['', '商品価格は必ず入力してください。'],
-            '文字列' => ['1aaaa', '商品価格は半角数字を入力してください。'],
-            '全角数字' => ['１２３', '商品価格は半角数字を入力してください。'],
-            '50未満' => ['49', '商品価格は50以上の数字を入力してください。'],
-        ];
+        return self::numericProvider(SC::PRODUCT_PRICE, 50);
     }
-
 
     /**
      * 購入者情報に関するエラーを検証する。
@@ -324,14 +317,6 @@ class ShiptLogCsvValidatorTest extends TestCase
      */
     private function verifyProductError(string $key, string $value, string $msg) {
         $record = $this->createProductInfo();
-        $record[$key] = $value;
-        $error = $this->validateProductRow($record);
-        $this->verifyError($error, $msg);
-    }
-
-    private function verifyAddressError(ShiptMethod $method, string $key, string $value, string $msg) {
-        $record = $this->createProductInfo();
-        $record[ShiptCon::SHIPPING_METHOD] = $method->value;
         $record[$key] = $value;
         $error = $this->validateProductRow($record);
         $this->verifyError($error, $msg);

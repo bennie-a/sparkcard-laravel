@@ -293,8 +293,9 @@ class ShiptLogTestHelper
             SC::DISCOUNT_AMOUNT => 'クーポン割引額',
             SC::GRAND_TOTAL => '最終請求金額',
             SC::ITEMS => '商品情報',
-            GlobalConstant::ID => '在庫ID',
-            SC::SHIPMENT => '出荷枚数',
+            SC::PRODUCT_PRICE => '商品単価',
+            SC::PRODUCT_ID => '商品コード',
+            SC::QUANTITY => '出荷枚数',
             SC::SUBTOTAL => '小計',
             SC::UNIT_PRICE => '1枚あたりの単価',
             SC::IS_REGISTERED => '登録済みフラグ',
@@ -302,6 +303,7 @@ class ShiptLogTestHelper
             SC::FEE => '送料',
             SC::FEE.'.'.GlobalConstant::ID => '送料ID',
             SC::SHIPPING_PRICE => '送料',
+            SC::ORDER_PRICE => '注文の商品金額合計',
             default => $key,
         };
     }

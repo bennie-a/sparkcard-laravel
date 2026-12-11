@@ -107,7 +107,7 @@ class ShiptLogCsvValidator {
 
     private function orderAttributes():array {
         return [
-            ShiptCon::ORDER_PRICE => 'order_price',
+            ShiptCon::ORDER_PRICE => '注文の商品金額合計',
             ShiptCon::SHIPPING_PRICE => '送料',
             ShiptCon::DISCOUNT_AMOUNT => 'クーポン割引額'
         ];
@@ -115,8 +115,8 @@ class ShiptLogCsvValidator {
 
     private function productAttributes():array {
         return [
-            ShiptCon::PRODUCT_PRICE => 'product_price',
-            ShiptCon::PRODUCT_ID => '在庫ID',
+            ShiptCon::PRODUCT_PRICE => '商品単価',
+            ShiptCon::PRODUCT_ID => '商品コード',
             ShiptCon::PRODUCT_NAME =>'商品名',
             Header::QUANTITY => '出荷枚数',
         ];

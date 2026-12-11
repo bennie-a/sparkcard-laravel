@@ -50,11 +50,11 @@ class DeliveryAddressRule implements ValidationRule, DataAwareRule
     /**
      * 郵便番号、都道府県名、市町村名、住所1が全て未入力か検証する。
      *
-     * @return boolean 全て空ならtrue, 1つでも空ではないならfalse
+     * @return boolean 1つでも空ならtrue, 全て空ではないならfalse
      */
     private function isEmptyAddress():bool
     {
-        return empty($this->data[SC::STATE]) && empty($this->data[SC::CITY]) && empty($this->data[SC::ADDRESS_1]);
+        return empty($this->data[SC::STATE]) || empty($this->data[SC::CITY]) || empty($this->data[SC::ADDRESS_1]);
     }
 
     /**
@@ -64,7 +64,7 @@ class DeliveryAddressRule implements ValidationRule, DataAwareRule
      */
     private function isNotEmptyAddress():bool
     {
-        $isNotEmpty = !empty($this->data[SC::STATE]) && !empty($this->data[SC::CITY]) && !empty($this->data[SC::ADDRESS_1]);
+        $isNotEmpty = !empty($this->data[SC::STATE]) || !empty($this->data[SC::CITY]) || !empty($this->data[SC::ADDRESS_1]);
         return $isNotEmpty;
     }
 }
