@@ -11,6 +11,7 @@ use App\Libs\MtgJsonUtil;
 use App\Models\Shipping;
 use App\Models\Shipt\Orders;
 use App\Models\Stockpile;
+use App\Repositories\Api\Shipt\ShiptMethodRepository;
 use App\Services\CardBoardService;
 use App\Services\Constant\CardConstant as CC;
 use App\Services\Constant\GlobalConstant as GC;
@@ -24,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestDox;
@@ -102,6 +104,49 @@ class ShiptParseTest extends TestCase
                 $json->missingAll([GC::ID, SC::SHIPT_DATE, SC::PREV_ID, SC::NEXT_ID])->etc();
             });
         }
+    }
+
+    #[Test]
+    #[TestDox('配送方法が実名配送の場合、郵便番号と住所が表記される')]
+    #[DataProvider('stdDeliveryProvider')]
+    public function okAddressByStdDelivery(ShopPlatform $platform, ShiptMethod $method) {
+        $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos($platform);
+        $repo = new ShiptMethodRepository();
+        $fee = $repo->findByMethod($method);
+
+        $buyerInfo[SC::SHIPPING_PRICE] = $fee->price;
+        $response = $this->uploadOk([$buyerInfo]);
+        $item = $buyerInfo[SC::ITEMS][0];
+        $exAddress = $item[SC::STATE].$item[SC::CITY].$item[SC::ADDRESS_1].' '.$item[SC::ADDRESS_2];
+        $response->assertJsonPath('0.'.SC::ZIPCODE, $item[SC::POSTAL_CODE]);
+        $response->assertJsonPath('0.'.SC::ADDRESS, $exAddress);
+    }
+
+    public static function stdDeliveryProvider()
+    {
+        $testcases = [];
+        foreach(ShiptMethod::cases() as $method) {
+            if ($method == ShiptMethod::TBD || $method == ShiptMethod::UNDEFINED || $method->isAnonymous()) {
+                continue;
+            }
+            $testcases[$method->value] = [ShopPlatform::MERCARI, $method];
+        }
+        return $testcases;
+    }
+
+    #[Test]
+    #[TestDox('配送方法が匿名配送の場合、郵便番号と住所に固定文字列が表記される')]
+    #[TestWith([ShopPlatform::MERCARI, ShiptMethod::RAKURAKU, '匿名配送'], 'らくらくメルカリ便')]
+    #[TestWith([ShopPlatform::DIRECT, ShiptMethod::DIRECT, '直接取引'], '手渡し')]
+    public function okAddressByAnonDelivery(ShopPlatform $platform, ShiptMethod $method, string $address) {
+        $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos($platform);
+        $repo = new ShiptMethodRepository();
+        $fee = $repo->findByMethod($method);
+
+        $buyerInfo[SC::SHIPPING_PRICE] = $fee->price;
+        $response = $this->uploadOk([$buyerInfo]);
+        $response->assertJsonPath('0.'.SC::ZIPCODE, '000-0000');
+        $response->assertJsonPath('0.'.SC::ADDRESS, $address);
     }
 
     #[Test]
@@ -242,6 +287,13 @@ class ShiptParseTest extends TestCase
         $exFee = Shipping::findByMethod($method->value);
         if ($method == ShiptMethod::NEKOPOST || $method == ShiptMethod::RAKURAKU) {
             $buyerInfo[SC::ITEMS][0][SC::SHIPPING_METHOD] = $method->value;
+        }
+        if ( $method == ShiptMethod::RAKURAKU) {
+            $buyerInfo[SC::ITEMS][0][SC::POSTAL_CODE] = '';
+            $buyerInfo[SC::ITEMS][0][SC::STATE] = '';
+            $buyerInfo[SC::ITEMS][0][SC::CITY] = '';
+            $buyerInfo[SC::ITEMS][0][SC::ADDRESS_1] = '';
+            $buyerInfo[SC::ITEMS][0][SC::ADDRESS_2] = '';
         }
         $buyerInfo[SC::SHIPPING_PRICE] = $exFee->price;
 
@@ -569,8 +621,8 @@ class ShiptParseTest extends TestCase
     }
 
     #[TestDox('バリデーションエラーが発生した時のエラー情報を検証する。')]
-    #[TestWith([MercariCsvType::ORDER, 'order_priceは半角数字を入力してください。', 2], 'order行に異常値がある')]
-    #[TestWith([MercariCsvType::PRODUCT, 'product_priceは半角数字を入力してください。', 3], 'product行に異常値がある')]
+    #[TestWith([MercariCsvType::ORDER, '注文の商品金額合計は半角数字を入力してください。', 2], 'order行に異常値がある')]
+    #[TestWith([MercariCsvType::PRODUCT, '商品単価は半角数字を入力してください。', 3], 'product行に異常値がある')]
     public function testNgValidator(MercariCsvType $type, string $msg, int $number): void
     {
         $buyerInfo = ShiptLogTestHelper::createTodayOrderInfos();

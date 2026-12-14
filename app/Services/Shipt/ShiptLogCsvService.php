@@ -2,6 +2,7 @@
 namespace App\Services\Shipt;
 
 use App\Enum\Shipt\MercariCsvType;
+use App\Enum\ShiptMethod;
 use App\Enum\ShopPlatform;
 use App\Exceptions\api\Csv\CsvFormatException;
 use App\Exceptions\api\Shipt\ShipmentOrderException;
@@ -63,22 +64,15 @@ class ShiptLogCsvService extends AbstractCsvService {
                     $this->addErrors($productErrors);
                     return;
                 }
-                $address = $productRows->map(function ($item) {
-                    return [
-                        SC::ZIPCODE => $item[SC::POSTAL_CODE],
-                        SC::STATE => $item[SC::STATE],
-                        SC::CITY => $item[SC::CITY],
-                        SC::ADDRESS_1 => $item[SC::ADDRESS_1],
-                        SC::ADDRESS_2 => $item[SC::ADDRESS_2]
-                        ];
-                })->unique()->first();
+
+                $platform = ShopPlatform::determine($orderId);
+                $fee = ShiptMethodServ::calcMethod($platform, $orderRow, $productRows);
+                $address = $this->getAddressInfo($productRows, $fee->name);
 
 
                 $shiptPrice = $orderRow[SC::SHIPPING_PRICE];
-                $platform = ShopPlatform::determine($orderId);
                 $subtotal = $orderRow[SC::ORDER_PRICE] + $shiptPrice;
 
-                $fee = ShiptMethodServ::calcMethod($platform, $orderRow, $productRows);
                 $grandTotal = $subtotal - $orderRow[SC::DISCOUNT_AMOUNT];
 
                 $items = collect([]);
@@ -125,6 +119,29 @@ class ShiptLogCsvService extends AbstractCsvService {
         return $orders->values();
     }
 
+    private function getAddressInfo(Collection $productRows, string $shiptMethodName):array
+    {
+        $method = ShiptMethod::find($shiptMethodName);
+        if ($method->isAnonymous()) {
+            return [
+                SC::ZIPCODE => '000-0000',
+                SC::STATE => $method === ShiptMethod::RAKURAKU ? '匿名配送' : '直接取引',
+                SC::CITY => '',
+                SC::ADDRESS_1 => '',
+                SC::ADDRESS_2 => ''
+                ];
+        }
+        $address = $productRows->map(function ($item) {
+                return [
+                    SC::ZIPCODE => $item[SC::POSTAL_CODE],
+                    SC::STATE => $item[SC::STATE],
+                    SC::CITY => $item[SC::CITY],
+                    SC::ADDRESS_1 => $item[SC::ADDRESS_1],
+                    SC::ADDRESS_2 => $item[SC::ADDRESS_2]
+                    ];
+            })->unique()->first();
+        return $address;
+    }
 
     /**
      * 出荷枚数と在庫数のチェックを行う。
