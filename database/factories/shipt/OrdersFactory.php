@@ -46,11 +46,11 @@ class OrdersFactory extends Factory
     {
         return $this->state(function (array $attributes) {
             $itemSubtotal = $this->faker->numberBetween(50, 1499);
-
+            $fee = Shipping::findByMethod(ShiptMethod::MINI->value);
             return [
                 SCon::ITEM_SUBTOTAL => $itemSubtotal,
                 SCon::GRAND_TOTAL => $itemSubtotal - $attributes['coupon_discount'],
-                SCon::FEE_ID => $this->fetchShiptFeeId($itemSubtotal),
+                SCon::FEE_ID => $fee->id
             ];
         });
     }
@@ -58,15 +58,15 @@ class OrdersFactory extends Factory
     /**
      * 1500円以上、10000円未満
      */
-    public function from1500To9999(): static
+    public function from1500To9999(ShiptMethod $method): static
     {
-        return $this->state(function (array $attributes) {
+        return $this->state(function (array $attributes) use ($method) {
             $itemSubtotal = $this->faker->numberBetween(1500, 9999);
-
+            $fee = Shipping::findByMethod($method->value);
             return [
                 SCon::ITEM_SUBTOTAL => $itemSubtotal,
                 SCon::GRAND_TOTAL => $itemSubtotal - $attributes['coupon_discount'],
-                SCon::FEE_ID => $this->fetchShiptFeeId($itemSubtotal),
+                SCon::FEE_ID => $fee->id,
             ];
         });
     }

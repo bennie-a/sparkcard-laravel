@@ -21,6 +21,7 @@ use Tests\Database\Seeders\TruncateAllTables;
 use Tests\TestCase;
 use App\Services\Constant\ShiptConstant as SC;
 use App\Services\Constant\CardConstant as CC;
+use App\Services\Constant\GlobalConstant;
 use App\Services\Constant\StockpileHeader;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
@@ -79,11 +80,14 @@ class ShiptDetailTest extends TestCase
     #[TestDox('送料の表示について検証する。')]
     #[TestWith([ShiptMethod::MINI], 'ミニレター')]
     #[TestWith([ShiptMethod::CLICK], 'クリックポスト')]
+    #[TestWith([ShiptMethod::NEKOPOST], 'ネコポス')]
     #[TestWith([ShiptMethod::REGISTER_MAIL], '簡易書留')]
     public function 送料(ShiptMethod $method) {
         $fee = Shipping::findByMethod($method->value);
         $order = Orders::where(SC::FEE_ID, $fee->id)->inRandomOrder()->first();
+        $this->assertNotNull($order, '注文情報の有無');
         $condition = [
+            SC::PLATFORM_ORDER_ID => $order->platform_order_id,
             SC::FEE.'.'.GC::ID => $fee->id,
             SC::FEE.'.'.SC::METHOD => $fee->name,
             SC::FEE.'.'.SC::PRICE => $fee->price,
@@ -93,11 +97,23 @@ class ShiptDetailTest extends TestCase
 
     #[Test]
     #[TestDox('前後の注文情報IDが取得できているか検証する。')]
-    #[TestWith([1, 0, 2], '最初のレコード')]
-    #[TestWith([7, 6, 8], '真ん中のレコード')]
-    #[TestWith([15, 14, 0], '最後のレコード')]
-    public function 隣接した注文情報ID(int $orderId, int $expectedPreviousId, int $expectedNextId) {
-        $order = Orders::find($orderId);
+    #[TestWith(['first'], '最初のレコード')]
+    #[TestWith(['middle'], '真ん中のレコード')]
+    #[TestWith(['last'], '最後のレコード')]
+    public function 隣接した注文情報ID(string $position) {
+        $orders = Orders::orderBy(GlobalConstant::ID)->get();
+        $order = match($position) {
+            'first' => $orders->first(),
+            'middle' => $orders->get(intdiv($orders->count(), 2)),
+            'last' => $orders->last()
+        };
+
+        $index = $orders->search(
+            fn ($item) => $item->id === $order->id
+        );
+
+        $expectedPreviousId = $orders->get($index - 1)?->id ?? 0;
+        $expectedNextId = $orders->get($index + 1)?->id ?? 0;
         $condition = [
             GC::ID => $order->id,
             SC::PREV_ID => $expectedPreviousId,

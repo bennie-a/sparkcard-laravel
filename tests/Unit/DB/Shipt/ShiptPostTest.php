@@ -125,13 +125,6 @@ class ShiptPostTest extends TestCase
         $request[SC::SHIPT_DATE] = TestDateUtil::formatISO8601($order->shipt_date);
         $request[SC::ITEMS][0][SC::IS_REGISTERED] = true;
         $this->ok($request);
-
-        // $this->assertDatabaseMissing(ShippingLog::class, [
-        //     SC::ORDER_ID => $request[SC::ORDER_ID],
-        //     SC::NAME => $request[SC::BUYER],
-        //     SC::STOCK_ID => $request[SC::ITEMS][0][GC::ID],
-        //     StockpileHeader::QUANTITY => $request[SC::ITEMS][0][SC::SHIPMENT],
-        // ]);
     }
 
     /**

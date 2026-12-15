@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Database\Seeders\Shipt;
 
+use App\Enum\ShiptMethod;
 use App\Models\Shipt\OrderItem;
 use App\Models\Shipt\Orders;
 use Illuminate\Database\Seeder;
@@ -20,7 +21,14 @@ class TestOrderSeeder extends Seeder
                 ]);
         });
 
-        Orders::factory()->from1500To9999()->count(5)->create()
+        Orders::factory()->from1500To9999(ShiptMethod::CLICK)->count(5)->create()
+            ->each(function (Orders $order) {
+                OrderItem::factory()->count($order->item_count)->create([
+                    SCon::ORDER_ID => $order->id,
+                ]);
+        });
+
+        Orders::factory()->from1500To9999(ShiptMethod::NEKOPOST)->count(5)->create()
             ->each(function (Orders $order) {
                 OrderItem::factory()->count($order->item_count)->create([
                     SCon::ORDER_ID => $order->id,

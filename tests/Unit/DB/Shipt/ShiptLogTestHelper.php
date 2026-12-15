@@ -8,6 +8,7 @@ use App\Enum\ShopPlatform;
 use App\Exceptions\api\NotFoundException;
 use App\Models\CsvHeader;
 use App\Models\Stockpile;
+use App\Repositories\Api\Shipt\ShiptMethodRepository;
 use App\Services\Constant\ShiptConstant as SC;
 use App\Services\Constant\CardConstant as CC;
 use App\Services\Constant\GlobalConstant as GC;
@@ -51,16 +52,18 @@ class ShiptLogTestHelper
      */
     public static function createStoreRequest($itemCount = 1, ShopPlatform $platform = ShopPlatform::MERCARI):array {
         $buyerInfo = self::createBuyerInfo($itemCount, false, false, 1, $platform);
-        $buyerInfo[SC::ADDRESS] = $buyerInfo[SC::STATE].$buyerInfo[SC::CITY].
-                                                                $buyerInfo[SC::ADDRESS_1].' '.$buyerInfo[SC::ADDRESS_2];
-        $buyerInfo[SC::ZIPCODE] = $buyerInfo[SC::POSTAL_CODE];
+        $address = self::generateRandomAddress();
+        $buyerInfo[SC::ADDRESS] = $address[SC::STATE].$address[SC::CITY].
+                                                                $address[SC::ADDRESS_1].' '.$address[SC::ADDRESS_2];
+        $buyerInfo[SC::ZIPCODE] = $address[SC::POSTAL_CODE];
         $buyerInfo[SC::SHIPT_DATE] = TestDateUtil::formatToday();
         $buyerInfo[SC::PLATFORM] = $platform->value;
         $buyerInfo[SC::ITEM_SUBTOTAL] = rand(1, 20000);
         $buyerInfo[SC::DISCOUNT_AMOUNT] = rand(0, 400);
         $buyerInfo[SC::GRAND_TOTAL] = $buyerInfo[SC::ITEM_SUBTOTAL] - $buyerInfo[SC::DISCOUNT_AMOUNT];
 
-        $fee = ShiptMethod::findByPrice($buyerInfo[SC::ITEM_SUBTOTAL]);
+        $repo = new ShiptMethodRepository();
+        $fee = $repo->findByPrice(85);
         $buyerInfo[SC::FEE] = [GC::ID => $fee->id];
 
 
